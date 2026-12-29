@@ -38,11 +38,13 @@ mongod --version
 1. Go to: https://www.mongodb.com/cloud/atlas
 2. Create free account
 3. Create free cluster (takes 2-5 minutes)
-4. Get connection string
-5. Update `backend/.env`:
+4. In [Atlas Connect → Drivers](https://www.mongodb.com/docs/atlas/driver-connection/), allow your backend's current public IP and create a database user with read/write access to `poshanai`. Select Node.js and copy the URI.
+5. Replace `MONGODB_URI` in the ignored `backend/.env`. Use the database user's credentials, percent-encode special characters in the credentials, and insert `poshanai` before the query string. Keep the options from Atlas.
    ```
-   MONGODB_URI=mongodb+srv://your-connection-string
+   MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/poshanai?retryWrites=true&w=majority
    ```
+
+6. From `backend`, run `npm run db:check`. Confirm the output shows Atlas and `poshanai`, then restart the backend. The ping does not verify write permissions or transfer local data.
 
 ### Option 3: Use Docker (If you have Docker)
 
