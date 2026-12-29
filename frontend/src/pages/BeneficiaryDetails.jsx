@@ -122,13 +122,13 @@ const BeneficiaryDetails = () => {
             </div>
             {data.aiAssessment && (
               <div className="form-container records-container" style={{ borderLeft: `4px solid ${['critical', 'high'].includes(data.aiAssessment.riskLevel) ? '#c0392b' : data.aiAssessment.riskLevel === 'moderate' ? '#d68910' : '#165C55'}` }}>
-                <h3>AI Malnutrition &amp; Health-Risk Assessment</h3>
+                <h3>Rule-based Malnutrition &amp; Health-Risk Assessment</h3>
                 <p>
                   <strong>Risk Level:</strong>{' '}
                   <span className={`severity-badge alert-${data.aiAssessment.riskLevel === 'critical' ? 'high' : data.aiAssessment.riskLevel}`}>
                     {data.aiAssessment.riskLevel.toUpperCase()}
                   </span>{' '}
-                  (Score: <strong>{data.aiAssessment.riskScore}/100</strong> | Data completeness: {Math.round(data.aiAssessment.confidence * 100)}% | Next check-up: {data.aiAssessment.nextAssessment})
+                  (Rule points: <strong>{data.aiAssessment.riskScore}/100</strong> | Data completeness: {Math.round(data.aiAssessment.dataCompleteness * 100)}% | Next check-up: {data.aiAssessment.nextAssessment || 'Not scheduled'})
                 </p>
                 {data.aiAssessment.growth && (
                   <p>

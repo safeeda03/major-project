@@ -21,7 +21,7 @@ const emptyForm = () => ({
   next_anc_date: '',
   recommendations: '',
   notes: '',
-  date: new Date().toISOString().split('T')[0],
+  date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }),
 });
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : 'â€”');
@@ -29,6 +29,18 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : 'â
 export default function MaternalHealth() {
   const { user } = useAuth();
   const isSupervisor = user?.role === 'supervisor';
+  const [editing, setEditing] = useState(null);
+  const editVisit = record => {
+    const values = emptyForm();
+    for (const key of Object.keys(values)) {
+      const value = record[key] ?? values[key];
+      values[key] = key.endsWith('date') ? String(value).slice(0, 10) : value;
+    }
+    setEditing(record._id);
+    setForm(values);
+    setMessage('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [form, setForm] = useState(emptyForm());
   const [maternalBeneficiaries, setMaternalBeneficiaries] = useState([]);
   const [records, setRecords] = useState([]);
@@ -81,7 +93,8 @@ export default function MaternalHealth() {
     setError('');
     setMessage('');
     try {
-      const response = await maternalAPI.create(form);
+      const response = editing ? await maternalAPI.update(editing, form) : await maternalAPI.create(form);
+      setEditing(null);
       const risk = response.record?.risk_level;
       setMessage(`Maternal checkup saved. Risk level: ${risk?.toUpperCase() || 'LOW'}.`);
       setForm(emptyForm());
@@ -113,7 +126,7 @@ export default function MaternalHealth() {
         <Sidebar role={isSupervisor ? 'supervisor' : 'worker'} />
         <main className="main-content">
           <h2>Maternal Health Monitoring</h2>
-          <p>Antenatal (ANC) and postnatal care tracking with automated anaemia, blood pressure, and danger-sign risk screening.</p>
+          <p>Antenatal (ANC) and postnatal care tracking with rule-based anaemia, blood pressure, and danger-sign risk screening.</p>
           {error && <div className="error-message">{error}</div>}
           {message && <div className="success-message">{message}</div>}
 
@@ -132,7 +145,7 @@ export default function MaternalHealth() {
                 <form onSubmit={handleSubmit}>
                   <div className="form-group">
                     <label>Beneficiary</label>
-                    <select name="beneficiary_id" value={form.beneficiary_id} onChange={handleChange} required>
+                    <select disabled={!!editing} name="beneficiary_id" value={form.beneficiary_id} onChange={handleChange} required>
                       <option value="">Select pregnant woman / lactating mother</option>
                       {maternalBeneficiaries.map((b) => (
                         <option key={b._id} value={b.beneficiary_id}>
@@ -172,7 +185,8 @@ export default function MaternalHealth() {
                   <div className="form-group"><label>Next ANC / Follow-up Date</label><input type="date" name="next_anc_date" value={form.next_anc_date} onChange={handleChange} /></div>
                   <div className="form-group"><label>Complications / Danger Signs</label><textarea name="complications" value={form.complications} onChange={handleChange} placeholder="e.g. swelling, dizziness, bleeding, fever..." /></div>
                   <div className="form-group"><label>Supplements / Recommendations</label><textarea name="recommendations" value={form.recommendations} onChange={handleChange} placeholder="IFA, calcium, nutrition counselling..." /></div>
-                  <button type="submit" className="submit-btn" disabled={saving}>{saving ? 'Saving...' : 'Save Maternal Checkup'}</button>
+                  <button type="submit" className="submit-btn" disabled={saving}>{saving ? 'Saving...' : editing ? 'Update checkup' : 'Save Maternal Checkup'}</button>
+                  {editing && <button className="secondary-btn" type="button" onClick={() => { setEditing(null); setForm(emptyForm()); }}>Cancel</button>}
                 </form>
               )}
             </div>
@@ -210,7 +224,7 @@ export default function MaternalHealth() {
                         <td>{(r.risk_factors || []).join('; ') || 'None'}</td>
                         <td>{formatDate(r.next_anc_date)}</td>
                         {!isSupervisor && (
-                          <td><button type="button" className="delete-btn" onClick={() => handleDelete(r)}>Delete</button></td>
+                          <td><button type="button" className="edit-btn" onClick={() => editVisit(r)}>Edit</button> <button type="button" className="delete-btn" onClick={() => handleDelete(r)}>Delete</button></td>
                         )}
                       </tr>
                     )) : <tr><td colSpan={isSupervisor ? '9' : '10'}>No maternal health records yet.</td></tr>}

@@ -8,7 +8,7 @@ exports.getAllNutritionRecords = async (req, res) => {
     const nutritionRecords = await NutritionRecord.find(ids ? { beneficiary_id: { $in: ids } } : {});
     res.json(nutritionRecords);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -21,7 +21,7 @@ exports.getNutritionRecordById = async (req, res) => {
     }
     res.json(nutritionRecord);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -46,7 +46,7 @@ exports.createNutritionRecord = async (req, res) => {
       nutritionRecord
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -81,7 +81,7 @@ exports.updateNutritionRecord = async (req, res) => {
       nutritionRecord
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -100,7 +100,7 @@ exports.deleteNutritionRecord = async (req, res) => {
 
     res.json({ message: 'Nutrition record deleted successfully' });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: 'Server error', error: error.message });
   }
 };
 
@@ -112,6 +112,6 @@ exports.getNutritionRecordsByBeneficiary = async (req, res) => {
     const nutritionRecords = await NutritionRecord.find({ beneficiary_id: req.params.beneficiaryId });
     res.json(nutritionRecords);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.name === 'ValidationError' ? 400 : 500).json({ message: 'Server error', error: error.message });
   }
 };

@@ -343,6 +343,7 @@ const Chatbot = () => {
             <div>
               <p className="eyebrow">POSHANAI ASSISTANT</p>
               <h2>AI Assistant</h2>
+              <p>Try &ldquo;Which vaccinations are overdue?&rdquo; or &ldquo;Explain WAZ, HAZ and BAZ&rdquo;. Screening uses rules and requires professional review.</p>
               <p className="chatbot-subtitle">Practical guidance for child nutrition and Anganwadi work.</p>
             </div>
             <button type="button" className="clear-chat-btn" onClick={clearChat}>Clear chat</button>

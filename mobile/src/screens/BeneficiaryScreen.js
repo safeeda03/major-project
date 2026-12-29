@@ -41,12 +41,12 @@ const BeneficiaryScreen = ({ navigation }) => {
 
   const loadBeneficiaries = useCallback(async () => {
     try {
-      const result = await API.beneficiaries.getAll();
+      const result = user?.role === 'parent' ? await API.linkedChildren() : await API.beneficiaries.getAll();
       setBeneficiaries(Array.isArray(result) ? result : []);
     } catch (_) {
       Alert.alert('Unable to load beneficiaries', 'Check the connection and try again.');
     }
-  }, []);
+  }, [user?.role]);
 
   useEffect(() => { loadBeneficiaries(); }, [loadBeneficiaries]);
 
@@ -83,7 +83,7 @@ const BeneficiaryScreen = ({ navigation }) => {
   };
 
   const visibleBeneficiaries = beneficiaries.filter((beneficiary) =>
-    beneficiary.name?.toLowerCase().includes(query.trim().toLowerCase()),
+    [beneficiary.name, beneficiary.beneficiary_id, beneficiary.beneficiary_type].some(value => value?.toLowerCase().includes(query.trim().toLowerCase())),
   );
 
   return (
@@ -138,10 +138,22 @@ const BeneficiaryScreen = ({ navigation }) => {
                 }}>
                   <Text style={{ color: 'white', padding: 10 }}>Edit</Text>
                 </TouchableOpacity>}
+                {worker && <TouchableOpacity accessibilityRole="button" onPress={() =>
+                  Alert.alert('Delete ' + beneficiary.name + '?', 'All related records will be removed.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Delete', style: 'destructive', onPress: async () => {
+                      try {
+                        await API.beneficiaries.delete(beneficiary._id);
+                        await loadBeneficiaries();
+                      } catch (err) { Alert.alert('Delete failed', err.response?.data?.message || 'Try again.'); }
+                    } },
+                  ])}>
+                  <Text style={{ color: '#ab2828', padding: 8 }}>Delete</Text>
+                </TouchableOpacity>}
               </View>
             </TouchableOpacity>
           ))}
-          {!visibleBeneficiaries.length && <Text style={styles.emptyText}>No beneficiaries found. Add the first child to begin.</Text>}
+          {!visibleBeneficiaries.length && <Text style={styles.emptyText}>No matching beneficiaries.</Text>}
         </View>
       </ScrollView>
 

@@ -31,6 +31,8 @@ api.interceptors.request.use(
 
 // API Methods
 export const API = {
+  dashboard: async () => (await api.get('/ai/dashboard')).data,
+  linkedChildren: async () => (await api.get('/beneficiaries/parent/me')).data,
   // Auth
   auth: {
     login: async (credentials) => {
@@ -77,6 +79,7 @@ export const API = {
       const response = await api.post('/health', {
         beneficiary_id: data.beneficiary_id || data.beneficiaryId,
         height: Number(data.height),
+        position: data.position,
         weight: Number(data.weight),
         date: data.date,
       });
@@ -128,6 +131,7 @@ export const API = {
 
   // Attendance
   attendance: {
+    daily: async date => (await api.get('/attendance/daily/' + date)).data,
     getAll: async () => {
       const response = await api.get('/attendance');
       return response.data;

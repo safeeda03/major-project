@@ -64,7 +64,6 @@ function ParentTabs() {
   return <Tab.Navigator screenOptions={tabOptions}>
     <Tab.Screen name="Dashboard" component={ParentDashboard} />
     <Tab.Screen name="Child" component={BeneficiaryScreen} />
-    <Tab.Screen name="Health" component={HealthScreen} />
     <Tab.Screen name="More" component={MoreScreen} />
   </Tab.Navigator>;
 }

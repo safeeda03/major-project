@@ -39,11 +39,11 @@ export default function Beneficiary() {
       <Field label="Gender"><select name="gender" value={form.gender} onChange={change} required><option value="">Select gender</option><option value="male">Male</option><option value="female">Female</option></select></Field>
       <p className="form-hint">Assigned centre: <strong>{user?.centreId || 'Not assigned'}</strong>. Parents create their own accounts using the Beneficiary ID after registration.</p>
       <Field label="Contact phone (optional)"><input type="tel" name="contact_phone" value={form.contact_phone} onChange={change} /></Field><Field label="Notes / observations"><textarea name="notes" value={form.notes} onChange={change} /></Field>
-      <button className="submit-btn" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Register beneficiary'}</button>{editing && <button type="button" className="secondary-btn" onClick={reset}>Cancel</button>}
+      <button type="submit" className="submit-btn" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save changes' : 'Register beneficiary'}</button>{editing && <button type="button" className="secondary-btn" onClick={reset}>Cancel</button>}
     </form>{message && <div className="success-message">{message}</div>}{error && <div className="error-message">{error}</div>}</div>}
     <div className="form-container records-container records-wide"><h3>Registered Beneficiaries ({items.length})</h3><input className="search-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, ID, centre or type" />
       <div className="records-table-wrapper"><table className="records-table"><thead><tr><th>ID</th><th>Name</th><th>Type</th><th>Date of birth</th><th>Centre</th>{!isSupervisor && <th>Actions</th>}</tr></thead><tbody>{shown.length ? shown.map((x) => <tr key={x._id}><td>{x.beneficiary_id}</td><td><Link className="child-link" to={`/beneficiaries/${x._id}`}>{x.name}</Link></td><td>{labels[x.beneficiary_type] || 'Child'}</td><td>{x.dob ? new Date(x.dob).toLocaleDateString() : '—'}</td><td>{x.anganwadi_id}</td>{!isSupervisor && <td className="row-actions"><button type="button" className="edit-btn" onClick={() => edit(x)}>Edit</button><button type="button" className="delete-btn" onClick={() => remove(x)}>Delete</button></td>}</tr>) : <tr><td colSpan={isSupervisor ? '5' : '6'}>No matching beneficiaries.</td></tr>}</tbody></table></div>
     </div>
   </main></div></div>;
 }
-function Field({ label, children }) { return <div className="form-group"><label>{label}</label>{children}</div>; }
+function Field({ label, children }) { return <div className="form-group"><label htmlFor={children.props.name}>{label}</label>{React.cloneElement(children, { id: children.props.name })}</div>; }

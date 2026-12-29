@@ -62,7 +62,7 @@ const ParentDashboard = () => {
     <h2>Parent Dashboard</h2>
     {error && <div className="error-message">{error}</div>}
     {!loading && children.length > 1 && <div className="form-group"><label>Child</label><select value={selectedChildId} onChange={(event) => setSelectedChildId(event.target.value)}>{children.map((item) => <option key={item.beneficiary_id} value={item.beneficiary_id}>{item.name} ({item.beneficiary_id})</option>)}</select></div>}
-    {loading ? <p>Loading child information...</p> : !child ? <div className="form-container"><p>No child profile is linked to this parent account. Create one from Child Profile.</p></div> : <>
+    {loading ? <p>Loading child information...</p> : !child ? <div className="form-container"><p>No child profile is linked to this parent account. Ask your Anganwadi worker to verify your beneficiary ID.</p></div> : <>
       <BeneficiaryCard beneficiary={childData} />
       <div className="stats-grid">{stats.map((stat) => <StatCard key={stat.title} {...stat} />)}</div>
       <div className="dashboard-sections">

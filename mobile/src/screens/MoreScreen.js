@@ -15,8 +15,7 @@ const supervisorItems = [
   ['Map', 'map', 'Find and monitor centres'],
 ];
 const parentItems = [
-  ['Nutrition', 'restaurant', 'View nutrition guidance'],
-  ['Vaccination', 'vaccines', 'Check vaccination schedule'],
+  ['Child', 'child-care', 'Review growth, nutrition and vaccinations'],
 ];
 
 export default function MoreScreen({ navigation }) {

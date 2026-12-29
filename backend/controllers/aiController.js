@@ -23,6 +23,7 @@ exports.assessMeasurement = async (req, res) => {
 
     const assessment = await AIService.classifyGrowth({
       height: h,
+      position: req.body.position,
       weight: w,
       dob: profile.dob,
       gender: profile.gender,

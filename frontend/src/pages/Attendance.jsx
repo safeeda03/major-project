@@ -63,7 +63,7 @@ const Attendance = () => {
     attendanceAPI.getDaily(date).then((roster) => {
       if (active) setChildren(roster.map((child) => ({
         ...child,
-        status: child.attendance?.status === 'absent' ? 'absent' : 'present'
+        status: child.attendance?.status || ''
       })));
     }).catch((err) => active && setError(err.message || 'Could not load children.'))
       .finally(() => active && setLoading(false));
@@ -75,7 +75,8 @@ const Attendance = () => {
     .sort((a, b) => new Date(b.date) - new Date(a.date)), [allRecords, selectedChildId, selectedYear]);
   const years = useMemo(() => Array.from(new Set([new Date().getFullYear(), ...allRecords.map((record) => new Date(record.date).getFullYear())])).sort((a, b) => b - a), [allRecords]);
   const presentCount = children.filter((child) => child.status === 'present').length;
-  const absentCount = children.length - presentCount;
+  const absentCount = children.filter(child => child.status === 'absent').length;
+  const halfDays = children.filter(child => child.status === 'half-day').length;
   const filteredChildren = children.filter((child) => `${child.name} ${child.beneficiary_id}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   const setChildAttendance = (beneficiaryId, status) => {
@@ -87,11 +88,12 @@ const Attendance = () => {
 
   const saveAttendance = async (event) => {
     event.preventDefault();
+    if (!children.some(child => child.status)) return setError('Mark attendance for at least one child.');
     setSaving(true);
     setError('');
     setMessage('');
     try {
-      const result = await attendanceAPI.saveDaily(date, children.map(({ beneficiary_id, status }) => ({ beneficiary_id, status })));
+      const result = await attendanceAPI.saveDaily(date, children.filter(child => child.status).map(({ beneficiary_id, status, attendance }) => ({ beneficiary_id, status, absence_reason: attendance?.absence_reason || '' })));
       setMessage(result.message || 'Attendance saved successfully.');
     } catch (err) {
       setError(err.message || 'Could not save attendance.');
@@ -127,7 +129,9 @@ const Attendance = () => {
               <div><span>Total Children</span><strong>{children.length}</strong></div>
               <div><span>Present</span><strong className="attendance-present-count">{presentCount}</strong></div>
               <div><span>Absent</span><strong className="attendance-absent-count">{absentCount}</strong></div>
-              <div><span>Attendance</span><strong>{children.length ? `${((presentCount / children.length) * 100).toFixed(1)}%` : '0.0%'}</strong></div>
+              <div><span>Half days</span><strong>{halfDays}</strong></div>
+              <div><span>Unmarked</span><strong>{children.length - presentCount - absentCount - halfDays}</strong></div>
+              <div><span>Attendance</span><strong>{children.length ? `${(((presentCount + halfDays * 0.5) / children.length) * 100).toFixed(1)}%` : '0.0%'}</strong></div>
             </section>
             <section className="form-container records-wide attendance-panel">
               <div className="attendance-tools">
@@ -144,6 +148,7 @@ const Attendance = () => {
                     <td data-label="Attendance status"><div className="attendance-toggle" role="group" aria-label={`Attendance for ${child.name}`}>
                       <button type="button" className={child.status === 'present' ? 'selected present' : ''} aria-pressed={child.status === 'present'} onClick={() => setChildAttendance(child.beneficiary_id, 'present')}>Present</button>
                       <button type="button" className={child.status === 'absent' ? 'selected absent' : ''} aria-pressed={child.status === 'absent'} onClick={() => setChildAttendance(child.beneficiary_id, 'absent')}>Absent</button>
+                      <button type="button" className={child.status === 'half-day' ? 'selected present' : ''} aria-pressed={child.status === 'half-day'} onClick={() => setChildAttendance(child.beneficiary_id, 'half-day')}>Half day</button>
                     </div></td>
                   </tr>) : <tr><td colSpan="4">No children match your search.</td></tr>}</tbody>
                 </table></div>

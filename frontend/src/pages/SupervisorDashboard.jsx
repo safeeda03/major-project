@@ -51,7 +51,7 @@ const SupervisorDashboard = () => {
   const stats = [
     { title: 'Total Centres', value: centreStatsLoading ? '…' : String(centreStats.length), subtitle: 'Under supervision', to: '/statistics' },
     { title: 'Total Beneficiaries', value: centreStatsLoading ? '…' : String(totalBeneficiaries), subtitle: 'Across all centres', to: '/beneficiaries' },
-    { title: 'AI High/Critical Risk', value: centreStatsLoading ? '…' : String(highRiskCount), subtitle: 'Require attention', to: '/alerts' },
+    { title: 'High/Critical Risk (rules)', value: centreStatsLoading ? '…' : String(highRiskCount), subtitle: 'Require attention', to: '/alerts' },
     { title: 'Maternal High-Risk', value: centreStatsLoading ? '…' : String(maternalHighRisk), subtitle: 'ANC/PNC review needed', to: '/maternal' }
   ];
 

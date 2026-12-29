@@ -248,6 +248,10 @@ Monitoring and referral
       throw error;
     }
 
+    if (this.detectLanguage(message, language) !== 'ml-IN') {
+      const response = await require('./localAssistant')(message, user);
+      if (response) return { response, provider: 'local-retrieval', language: 'en-IN', timestamp: new Date().toISOString() };
+    }
     const contextualMessage = this.expandFollowUp(message, history);
 
     if (user) {
@@ -258,6 +262,10 @@ Monitoring and referral
       }
     }
 
+    if (process.env.POSHAN_OFFLINE === '1') {
+      const selectedLanguage = this.detectLanguage(message, language);
+      return { response: this.fallbackResponse(contextualMessage, selectedLanguage), provider: 'local-fallback', language: selectedLanguage };
+    }
     const baseUrl = (process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/$/, '');
     const model = process.env.OLLAMA_MODEL || 'llama3.2:3b';
     const selectedLanguage = this.detectLanguage(message, language);

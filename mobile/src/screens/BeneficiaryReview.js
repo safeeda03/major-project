@@ -77,7 +77,7 @@ export default function BeneficiaryReview({ route, navigation }) {
       <Text style={styles.title}>{name}</Text>
       <Text>{id} / {type.replace(/_/g, ' ')}</Text>
       <View style={styles.card}>
-        <Text style={styles.heading}>Screening overview</Text>
+        <Text style={styles.heading}>Rule-based screening</Text>
         {error ? <>
           <Text>{error}</Text>
           <Action title="Retry" onPress={() => setRevision(value => value + 1)} />
@@ -87,7 +87,7 @@ export default function BeneficiaryReview({ route, navigation }) {
             {risk.factors.map((factor, index) => <Text key={index}>{factor}</Text>)}
           </> : <Text>No measurements recorded yet.</Text>}
           {type === 'child' && <>
-            {scores?.waz != null && <Text>Estimated Z-scores: WAZ {scores.waz} / HAZ {scores.haz} / BAZ {scores.baz}</Text>}
+            {scores?.waz != null && <Text>WHO Z-scores: WAZ {scores.waz} / HAZ {scores.haz} / BAZ {scores.baz}</Text>}
             <Text>Nutrition: {risk.latestNutritionStatus || 'No record'}</Text>
             <Text>Attendance: {risk.attendanceRate == null ? 'No record' : risk.attendanceRate + '%'}</Text>
             <Text>Overdue vaccinations: {risk.overdueVaccinationCount}</Text>
@@ -102,7 +102,7 @@ export default function BeneficiaryReview({ route, navigation }) {
         <Text style={styles.heading}>Vaccination history</Text>
         {doses.map(dose => <Text key={dose._id}>
           {dose.vaccine} / {dose.date.slice(0, 10)}
-          {dose.next_due_date ? ' / Next due ' + dose.next_due_date.slice(0, 10) : ''}
+          {dose.completed ? ' / Completed' : dose.next_due_date ? ' / Next due ' + dose.next_due_date.slice(0, 10) : ''}
         </Text>)}
       </View>}
       {worker && maternal && <View style={styles.card}>

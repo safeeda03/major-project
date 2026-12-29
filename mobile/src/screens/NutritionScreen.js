@@ -8,10 +8,14 @@ import {
   TouchableOpacity,
   Alert,
 } from 'react-native';
+import useRecords from './useRecords';
 import { API } from '../services/api';
 
 const NutritionScreen = ({ navigation, route }) => {
   const selectedId = route.params?.beneficiaryId;
+  const { records, reload, error } = useRecords('nutrition', selectedId);
+
+
   const [formData, setFormData] = useState({
     beneficiaryId: selectedId || '',
     nutritionStatus: '',
@@ -31,6 +35,7 @@ const NutritionScreen = ({ navigation, route }) => {
       await API.nutrition.create(formData);
       Alert.alert('Success', 'Nutrition record saved successfully');
       if (selectedId) return navigation.goBack();
+      reload();
       setFormData({
         ...formData,
         beneficiaryId: '',
@@ -109,6 +114,16 @@ const NutritionScreen = ({ navigation, route }) => {
               {loading ? 'Saving...' : 'Save Nutrition Record'}
             </Text>
           </TouchableOpacity>
+        </View>
+        <View style={{ padding: 16 }}>
+          <Text style={styles.formTitle}>Recent nutrition records</Text>
+          {error ? <Text onPress={reload}>{error}</Text> : !records.length && <Text>No records found.</Text>}
+          {records.map(item => (
+            <View key={item._id} style={{ paddingVertical: 12 }}>
+              <Text>{item.beneficiary_id} / {item.date.slice(0,10)} / {item.nutrition_status} / {item.meals}</Text>
+
+            </View>
+          ))}
         </View>
       </ScrollView>
     </View>

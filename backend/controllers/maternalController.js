@@ -1,3 +1,4 @@
+const { validateVisit } = require('../services/recordValidation');
 const MaternalHealthRecord = require('../models/MaternalHealthRecord');
 const Beneficiary = require('../models/Beneficiary');
 const { getScopedBeneficiaryIds } = require('../middleware/auth');
@@ -114,6 +115,8 @@ exports.createMaternalRecord = async (req, res) => {
       return res.status(400).json({ message: 'Maternal health records are only for pregnant women or lactating mothers.' });
     }
 
+    const invalid = validateVisit(req.body);
+    if (invalid) return res.status(400).json({ message: invalid });
     const stage = req.body.stage || (beneficiary.beneficiary_type === 'lactating_mother' ? 'lactating' : 'pregnant');
     const lmp_date = req.body.lmp_date || undefined;
     const edd_date = req.body.edd_date || (stage === 'pregnant' ? computeEDD(lmp_date) : undefined);
@@ -162,6 +165,8 @@ exports.updateMaternalRecord = async (req, res) => {
     }
 
     const merged = { ...current.toObject(), ...req.body };
+    const invalid = validateVisit(merged);
+    if (invalid) return res.status(400).json({ message: invalid });
     const { risk_level, risk_factors } = evaluateMaternalRisk(merged);
     const toNum = (v) => (v === '' || v === null || v === undefined ? undefined : Number(v));
 
@@ -169,7 +174,7 @@ exports.updateMaternalRecord = async (req, res) => {
       stage: merged.stage,
       anc_visit_number: toNum(merged.anc_visit_number),
       lmp_date: merged.lmp_date || undefined,
-      edd_date: merged.edd_date || (merged.stage === 'pregnant' ? computeEDD(merged.lmp_date) : undefined),
+      edd_date: merged.stage === 'pregnant' ? (computeEDD(merged.lmp_date) || null) : null,
       gestational_weeks: toNum(merged.gestational_weeks),
       weight: toNum(merged.weight),
       blood_pressure_systolic: toNum(merged.blood_pressure_systolic),
@@ -187,6 +192,7 @@ exports.updateMaternalRecord = async (req, res) => {
       date: merged.date || current.date,
     };
 
+    for (const key of Object.keys(update)) if (update[key] === undefined) update[key] = null;
     const record = await MaternalHealthRecord.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
     res.json({ message: 'Maternal health record updated successfully.', record });
   } catch (error) {

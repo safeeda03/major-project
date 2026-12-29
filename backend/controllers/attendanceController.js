@@ -12,10 +12,11 @@ const getDayRange = (date) => ({ $gte: date, $lt: new Date(date.getTime() + 8640
 
 exports.getDailyAttendance = async (req, res) => {
   try {
+    if (req.user.role === 'parent' && !req.user.beneficiaryId) return res.json([]);
     const date = parseAttendanceDate(req.params.date);
     if (!date) return res.status(400).json({ message: 'Date must be a valid YYYY-MM-DD date.' });
     if (req.user.role === 'worker' && !req.user.centreId) return res.status(403).json({ message: 'Your account is not assigned to a centre.' });
-    const childFilter = { beneficiary_type: 'child', ...(req.user.role === 'worker' ? { anganwadi_id: req.user.centreId } : req.user.role === 'parent' ? { beneficiary_id: req.user.beneficiaryId } : {}) };
+    const childFilter = { beneficiary_type: { $in: ['child', null] }, ...(req.user.role === 'worker' ? { anganwadi_id: req.user.centreId } : req.user.role === 'parent' ? { beneficiary_id: req.user.beneficiaryId } : {}) };
     const children = await Beneficiary.find(childFilter).sort({ name: 1 }).lean();
     const scopedIds = children.map((child) => child.beneficiary_id);
     const records = scopedIds.length
@@ -35,16 +36,17 @@ exports.saveDailyAttendance = async (req, res) => {
   try {
     const date = parseAttendanceDate(req.body.date);
     const rows = req.body.attendance;
+    if (req.body.date > require('../services/recordValidation').today()) return res.status(400).json({ message: 'Cannot record future attendance.' });
     const reasons = ['', 'Sick', 'Family reason', 'Holiday', 'Other'];
     if (!date) return res.status(400).json({ message: 'Date must be a valid YYYY-MM-DD date.' });
     if (!Array.isArray(rows)) return res.status(400).json({ message: 'Attendance must be a list.' });
 
     const childIds = [...new Set(rows.map((row) => row?.beneficiary_id))];
-    if (childIds.length !== rows.length || rows.some((row) => !row?.beneficiary_id || !['present', 'absent'].includes(row.status) || !reasons.includes(row.absence_reason || ''))) {
+    if (childIds.length !== rows.length || rows.some((row) => !row?.beneficiary_id || !['present', 'absent', 'half-day'].includes(row.status) || !reasons.includes(row.absence_reason || ''))) {
       return res.status(400).json({ message: 'Each child needs a valid, unique attendance status and absence reason.' });
     }
     if (req.user.role !== 'worker' || !req.user.centreId) return res.status(403).json({ message: 'Only an assigned Anganwadi worker can save attendance.' });
-    const children = await Beneficiary.find({ beneficiary_id: { $in: childIds }, beneficiary_type: 'child', anganwadi_id: req.user.centreId }).select('beneficiary_id').lean();
+    const children = await Beneficiary.find({ beneficiary_id: { $in: childIds }, beneficiary_type: { $in: ['child', null] }, anganwadi_id: req.user.centreId }).select('beneficiary_id').lean();
     if (children.length !== childIds.length) return res.status(400).json({ message: 'Attendance can only be saved for registered children.' });
 
     const existing = await Attendance.find({ beneficiary_id: { $in: childIds }, date: getDayRange(date) }).select('_id beneficiary_id').lean();
@@ -98,11 +100,11 @@ exports.getAttendanceById = async (req, res) => {
 exports.createAttendance = async (req, res) => {
   try {
     const { beneficiary_id, date, status } = req.body;
-    const parsedDate = date ? new Date(date) : null;
-    if (!beneficiary_id || !parsedDate || Number.isNaN(parsedDate.getTime()) || !['present', 'absent', 'half-day'].includes(status)) {
+    const parsedDate = parseAttendanceDate(date);
+    if (date > require('../services/recordValidation').today() || !beneficiary_id || !parsedDate || Number.isNaN(parsedDate.getTime()) || !['present', 'absent', 'half-day'].includes(status)) {
       return res.status(400).json({ message: 'A registered beneficiary, valid date, and valid attendance status are required.' });
     }
-    const child = await Beneficiary.findOne({ beneficiary_id, beneficiary_type: 'child' });
+    const child = await Beneficiary.findOne({ beneficiary_id, beneficiary_type: { $in: ['child', null] } });
     if (!child) return res.status(400).json({ message: 'Attendance can only be recorded for a registered child.' });
     if (req.user.role !== 'worker' || !canAccessBeneficiary(req.user, child)) return res.status(403).json({ message: 'This child does not belong to your centre.' });
     parsedDate.setUTCHours(0, 0, 0, 0);
@@ -121,6 +123,10 @@ exports.createAttendance = async (req, res) => {
 exports.updateAttendance = async (req, res) => {
   try {
     const { beneficiary_id, date, status } = req.body;
+    if ((date !== undefined && (!parseAttendanceDate(date) || date > require('../services/recordValidation').today())) ||
+        (status !== undefined && !['present','absent','half-day'].includes(status))) {
+      return res.status(400).json({ message: 'Check the attendance date and status.' });
+    }
     const current = await Attendance.findById(req.params.id);
     const child = current && await Beneficiary.findOne({ beneficiary_id: current.beneficiary_id });
     if (!current) return res.status(404).json({ message: 'Attendance record not found' });

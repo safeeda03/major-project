@@ -1,3 +1,5 @@
+const { validateProfile } = require('../services/recordValidation');
+const User = require('../models/User');
 const Beneficiary = require('../models/Beneficiary');
 const Attendance = require('../models/Attendance');
 const HealthRecord = require('../models/HealthRecord');
@@ -24,7 +26,7 @@ exports.getBeneficiaryByParent = async (req, res) => {
   try {
     const childId = req.user.role === 'parent' ? req.user.beneficiaryId : null;
     const beneficiary = req.user.role === 'parent'
-      ? (childId ? await Beneficiary.findOne({ beneficiary_id: childId, beneficiary_type: 'child' }) : null)
+      ? (childId ? await Beneficiary.findOne({ beneficiary_id: childId, beneficiary_type: { $in: ['child', null] } }) : null)
       : await Beneficiary.findOne({ parent_id: req.params.parentId, beneficiary_type: 'child' }).sort({ createdAt: 1 });
     if (beneficiary && !canAccessBeneficiary(req.user, beneficiary)) return res.status(403).json({ message: 'You cannot access a beneficiary outside your account.' });
     res.json(beneficiary ? [beneficiary] : []);
@@ -54,16 +56,8 @@ exports.createBeneficiary = async (req, res) => {
     const type = beneficiary_type || 'child';
 
     if (req.user.role !== 'worker' || !req.user.centreId) return res.status(403).json({ message: 'Only assigned Anganwadi workers can register beneficiaries.' });
-    if (!String(name || '').trim() || !dob || !['male', 'female'].includes(String(gender || '').toLowerCase())) {
-      return res.status(400).json({ message: 'Name, valid date of birth, and gender (male or female) are required.' });
-    }
-    const parsedDob = new Date(dob);
-    if (Number.isNaN(parsedDob.getTime()) || parsedDob > new Date()) {
-      return res.status(400).json({ message: 'Date of birth must be a valid date not in the future.' });
-    }
-    if (!['child', 'pregnant_woman', 'lactating_mother', 'elderly_person'].includes(type)) {
-      return res.status(400).json({ message: 'Invalid beneficiary type.' });
-    }
+    const invalid = validateProfile(req.body);
+    if (invalid) return res.status(400).json({ message: invalid });
 
     if (type === 'child' && parent_id && parent_id !== 'PENDING') {
       const linkedChild = await Beneficiary.findOne({ parent_id, beneficiary_type: 'child' });
@@ -84,7 +78,7 @@ exports.createBeneficiary = async (req, res) => {
 
     const beneficiary = new Beneficiary({
       beneficiary_id,
-      name,
+      name: name.trim(),
       dob,
       gender,
       parent_id: parent_id || 'PENDING',
@@ -114,13 +108,17 @@ exports.updateBeneficiary = async (req, res) => {
     if (!current) return res.status(404).json({ message: 'Beneficiary not found' });
     if (!canAccessBeneficiary(req.user, current)) return res.status(403).json({ message: 'You cannot update a beneficiary outside your account.' });
     if (req.user.role === 'parent') {
+      const issue = validateProfile({ ...current.toObject(), contact_phone });
+      if (issue) return res.status(400).json({ message: issue });
       const beneficiary = await Beneficiary.findByIdAndUpdate(req.params.id,
         { contact_phone, notes, profile_photo }, { new: true, runValidators: true });
       return res.json({ message: 'Beneficiary updated successfully', beneficiary });
     }
 
-    if (dob !== undefined && (!dob || Number.isNaN(Date.parse(dob)) || new Date(dob) > new Date())) {
-      return res.status(400).json({ message: 'Date of birth must be a valid date not in the future.' });
+    const invalid = validateProfile({ ...current.toObject(), ...req.body });
+    if (invalid) return res.status(400).json({ message: invalid });
+    if (beneficiary_type && beneficiary_type !== 'child' && await User.exists({ beneficiaryId: current.beneficiary_id })) {
+      return res.status(409).json({ message: 'This child is linked to a parent account.' });
     }
     const beneficiary = await Beneficiary.findByIdAndUpdate(
       req.params.id,
@@ -128,7 +126,7 @@ exports.updateBeneficiary = async (req, res) => {
         ...(name !== undefined ? { name: String(name).trim() } : {}),
         ...(dob !== undefined ? { dob } : {}),
         ...(gender !== undefined ? { gender: String(gender).toLowerCase() } : {}),
-        ...(parent_id !== undefined ? { parent_id } : {}),
+        // Parent links are managed by account registration.
         // Preserve existing anganwadi_id when a supervisor updates a record.
         anganwadi_id: req.user.role === 'worker' ? req.user.centreId : current.anganwadi_id,
         beneficiary_type: beneficiary_type || current.beneficiary_type || 'child',
@@ -165,6 +163,7 @@ exports.deleteBeneficiary = async (req, res) => {
     }
 
     await Promise.all([
+      User.updateMany({ role: 'parent', beneficiaryId: beneficiary.beneficiary_id }, { $unset: { beneficiaryId: 1 } }),
       Attendance.deleteMany({ beneficiary_id: beneficiary.beneficiary_id }),
       HealthRecord.deleteMany({ beneficiary_id: beneficiary.beneficiary_id }),
       NutritionRecord.deleteMany({ beneficiary_id: beneficiary.beneficiary_id }),

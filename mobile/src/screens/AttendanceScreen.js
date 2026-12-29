@@ -8,13 +8,24 @@ import {
   TouchableOpacity,
   Alert,
 } from 'react-native';
+import useRecords from './useRecords';
 import { API } from '../services/api';
 
 const AttendanceScreen = ({ navigation, route }) => {
   const selectedId = route.params?.beneficiaryId;
+  const { records, reload, error } = useRecords('attendance', selectedId);
+  const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  async function quickMark(beneficiaryId, status) {
+    setLoading(true);
+    try {
+      await API.attendance.create({ beneficiaryId, status, date: today });
+      reload();
+    } catch (err) { Alert.alert('Attendance failed', err.response?.data?.message || 'Try again.'); }
+    finally { setLoading(false); }
+  }
   const [formData, setFormData] = useState({
     beneficiaryId: selectedId || '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date(Date.now() + 19800000).toISOString().slice(0, 10),
     status: 'present',
   });
   const [loading, setLoading] = useState(false);
@@ -30,6 +41,7 @@ const AttendanceScreen = ({ navigation, route }) => {
       await API.attendance.create(formData);
       Alert.alert('Success', 'Attendance marked successfully');
       if (selectedId) return navigation.goBack();
+      reload();
       setFormData({
         ...formData,
         beneficiaryId: '',
@@ -109,27 +121,18 @@ const AttendanceScreen = ({ navigation, route }) => {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.quickMarkContainer}>
-          <Text style={styles.quickMarkTitle}>Quick Mark - Today</Text>
-          {[1, 2, 3, 4, 5].map((item) => (
-            <View key={item} style={styles.quickMarkCard}>
-              <View style={styles.quickMarkInfo}>
-                <Text style={styles.childName}>Child {item}</Text>
-                <Text style={styles.childId}>ID: B00{item}</Text>
-              </View>
-              <View style={styles.quickMarkButtons}>
-                <TouchableOpacity
-                  style={[styles.quickButton, styles.presentButton]}
-                  onPress={() => {/* Mark present */}}
-                >
-                  <Text style={styles.quickButtonText}>✓</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.quickButton, styles.absentButton]}
-                  onPress={() => {/* Mark absent */}}
-                >
-                  <Text style={styles.quickButtonText}>✗</Text>
-                </TouchableOpacity>
+        <View style={{ padding: 16 }}>
+          <Text style={styles.formTitle}>Quick mark today</Text>
+          {error ? <Text onPress={reload}>{error}</Text> : !records.length && <Text>No records found.</Text>}
+          {records.map(item => (
+            <View key={item._id} style={{ paddingVertical: 12 }}>
+              <Text>{item.name} / {item.beneficiary_id} / {item.attendance?.status || 'Unmarked'}</Text>
+              <View style={{ flexDirection: 'row' }}>
+                {['present', 'absent', 'half-day'].map(status => (
+                  <TouchableOpacity key={status} disabled={loading} onPress={() => quickMark(item.beneficiary_id, status)}>
+                    <Text style={{ padding: 10, color: '#165C55' }}>{status}</Text>
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
           ))}

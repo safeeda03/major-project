@@ -90,9 +90,6 @@ function buildRecommendations(flags) {
       }
     }
   }
-  if (!list.length) {
-    list.push('Maintain current age-appropriate diverse diet and continue monthly growth monitoring.');
-  }
   return list;
 }
 
@@ -111,6 +108,7 @@ class AIService {
       gender,
       beneficiary_type,
       referenceDate: date,
+      position: childData.position,
     });
 
     let riskScore = 0;
@@ -134,9 +132,10 @@ class AIService {
       ...growth,
       status: growth.health_status,
       riskScore: risk_score,
-      riskLevel: risk_level,
+      riskLevel: growth.standard_used === 'unavailable' ? 'unassessed' : risk_level,
+      method: 'rule-based',
       factors,
-      recommendations: buildRecommendations(growth.growth_flags),
+      recommendations: growth.standard_used === 'unavailable' ? [] : buildRecommendations(growth.growth_flags),
     };
   }
 
@@ -158,9 +157,9 @@ class AIService {
     let growthAssessment = null;
 
     if (latestHealth) {
-      signalsAvailable += 1;
       growthAssessment = assessGrowth({
         height: latestHealth.height,
+        position: latestHealth.position,
         weight: latestHealth.weight,
         dob: beneficiary.dob,
         gender: beneficiary.gender,
@@ -168,24 +167,26 @@ class AIService {
         referenceDate: latestHealth.date || new Date(),
       });
 
+      if (growthAssessment.standard_used !== 'unavailable') signalsAvailable += 1;
       const gf = growthAssessment.growth_flags;
       flags.push(...gf);
-      if (gf.includes('severe_wasting')) { riskScore += 70; factors.push(`Severe wasting (${growthAssessment.who_classification})`); }
-      else if (gf.includes('wasting')) { riskScore += 42; factors.push(`Wasting (${growthAssessment.who_classification})`); }
-      if (gf.includes('severe_stunting')) { riskScore += 50; factors.push(`Severe stunting (${growthAssessment.who_classification})`); }
-      else if (gf.includes('stunting')) { riskScore += 28; factors.push(`Stunting (${growthAssessment.who_classification})`); }
-      if (gf.includes('severe_underweight')) { riskScore += 55; factors.push(`Severe underweight (${growthAssessment.who_classification})`); }
-      else if (gf.includes('underweight')) { riskScore += 30; factors.push(`Underweight (${growthAssessment.who_classification})`); }
-      if (gf.includes('obesity')) { riskScore += 35; factors.push(`Obesity indicator (${growthAssessment.who_classification})`); }
-      else if (gf.includes('overweight')) { riskScore += 20; factors.push(`Overweight indicator (${growthAssessment.who_classification})`); }
+      if (gf.includes('severe_wasting')) { riskScore += 70; factors.push(`Severe wasting (BAZ ${growthAssessment.z_scores.baz})`); }
+      else if (gf.includes('wasting')) { riskScore += 42; factors.push(`Wasting (BAZ ${growthAssessment.z_scores.baz})`); }
+      if (gf.includes('severe_stunting')) { riskScore += 50; factors.push(`Severe stunting (HAZ ${growthAssessment.z_scores.haz})`); }
+      else if (gf.includes('stunting')) { riskScore += 28; factors.push(`Stunting (HAZ ${growthAssessment.z_scores.haz})`); }
+      if (gf.includes('severe_underweight')) { riskScore += 55; factors.push(`Severe underweight (WAZ ${growthAssessment.z_scores.waz})`); }
+      else if (gf.includes('underweight')) { riskScore += 30; factors.push(`Underweight (WAZ ${growthAssessment.z_scores.waz})`); }
+      if (gf.includes('obesity')) { riskScore += 35; factors.push(`Obesity indicator (BAZ ${growthAssessment.z_scores.baz})`); }
+      else if (gf.includes('overweight')) { riskScore += 20; factors.push(`Overweight indicator (BAZ ${growthAssessment.z_scores.baz})`); }
       else if (gf.includes('risk_of_overweight')) { riskScore += 8; factors.push('Risk of overweight (BAZ > +1)'); }
       if (gf.includes('severe_low_bmi')) { riskScore += 50; factors.push('Severe low BMI (< 16)'); }
       else if (gf.includes('low_bmi')) { riskScore += 28; factors.push('Low BMI (< 18.5)'); }
 
       // Longitudinal growth velocity check (faltering trend between last two visits).
-      if (previousHealth) {
+      if (previousHealth && new Date(previousHealth.date) < new Date(latestHealth.date) && growthAssessment.standard_used !== 'unavailable') {
         const prevAssessment = assessGrowth({
           height: previousHealth.height,
+          position: previousHealth.position,
           weight: previousHealth.weight,
           dob: beneficiary.dob,
           gender: beneficiary.gender,
@@ -201,7 +202,7 @@ class AIService {
           weightDeltaKg: weightDelta,
           wazDelta,
         };
-        if (weightDelta < -0.2 || (wazDelta !== null && wazDelta <= -0.5)) {
+        if (wazDelta !== null && (weightDelta < -0.2 || wazDelta <= -0.5)) {
           riskScore += 18;
           flags.push('growth_faltering');
           factors.push(`Growth faltering detected (${weightDelta >= 0 ? '+' : ''}${weightDelta} kg since previous visit${wazDelta !== null ? `, ΔWAZ ${wazDelta >= 0 ? '+' : ''}${wazDelta}` : ''})`);
@@ -223,8 +224,8 @@ class AIService {
       }
     }
 
-    const today = new Date();
-    const overdueVaccines = vaccinations.filter((v) => !v.completed && v.next_due_date && new Date(v.next_due_date) <= today);
+    const today = new Date(new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }));
+    const overdueVaccines = vaccinations.filter((v) => !v.completed && v.next_due_date && new Date(v.next_due_date) < today);
     if (vaccinations.length) signalsAvailable += 1;
     if (overdueVaccines.length > 0) {
       riskScore += Math.min(20, 8 * overdueVaccines.length);
@@ -232,9 +233,8 @@ class AIService {
       factors.push(`${overdueVaccines.length} overdue vaccination${overdueVaccines.length === 1 ? '' : 's'}`);
     }
 
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const recentAttendance = attendanceRecords.filter((r) => new Date(r.date) >= thirtyDaysAgo);
+    const thirtyDaysAgo = new Date(+today - 29 * 86400000);
+    const recentAttendance = attendanceRecords.filter((r) => new Date(r.date) >= thirtyDaysAgo && new Date(r.date) < +today + 86400000);
     let attendanceRate = null;
     if (recentAttendance.length) {
       signalsAvailable += 1;
@@ -263,12 +263,10 @@ class AIService {
     }
 
     const riskScoreFinal = clampScore(riskScore);
-    const riskLevel = scoreToRiskLevel(riskScoreFinal);
+    const riskLevel = signalsAvailable ? scoreToRiskLevel(riskScoreFinal) : 'unassessed';
     // Data completeness confidence (NOT claimed clinical diagnostic accuracy).
-    const maxSignals = ['pregnant_woman', 'lactating_mother'].includes(beneficiary.beneficiary_type) ? 4 : 4;
-    const confidence = Number(Math.min(0.95, 0.35 + (signalsAvailable / maxSignals) * 0.6).toFixed(2));
-    const nextAssessmentDate = new Date();
-    nextAssessmentDate.setDate(nextAssessmentDate.getDate() + (riskLevel === 'critical' ? 7 : riskLevel === 'high' ? 14 : 30));
+    const maxSignals = ['pregnant_woman', 'lactating_mother'].includes(beneficiary.beneficiary_type) ? 1 : 4;
+    const confidence = Number(Math.min(1, signalsAvailable / maxSignals).toFixed(2));
 
     return {
       beneficiary_id: beneficiary.beneficiary_id,
@@ -277,6 +275,7 @@ class AIService {
       age_months: calculateAgeMonths(beneficiary.dob),
       riskScore: riskScoreFinal,
       riskLevel,
+      method: 'rule-based',
       dataCompleteness: confidence,
       confidence,
       attendanceRate,
@@ -286,8 +285,8 @@ class AIService {
       latestMaternalRisk: latestMaternal?.risk_level || null,
       factors,
       risks: factors,
-      recommendations: buildRecommendations(flags),
-      nextAssessment: nextAssessmentDate.toISOString().slice(0, 10),
+      recommendations: signalsAvailable ? buildRecommendations(flags) : [],
+      nextAssessment: latestMaternal?.next_anc_date ? new Date(latestMaternal.next_anc_date).toISOString().slice(0, 10) : null,
       disclaimer: 'Automated screening indicator based on WHO 2006 standards and recorded data — not a medical diagnosis.',
     };
   }
@@ -325,7 +324,7 @@ class AIService {
     if (!ids.length) {
       return {
         totalAssessed: 0,
-        riskCounts: { critical: 0, high: 0, moderate: 0, low: 0 },
+        riskCounts: { critical: 0, high: 0, moderate: 0, low: 0, unassessed: 0 },
         whoStatusCounts: { normal: 0, underweight: 0, wasted: 0, stunted: 0, overweight: 0 },
         maternalHighRisk: 0,
         flaggedBeneficiaries: [],
@@ -355,7 +354,7 @@ class AIService {
     const attendanceMap = groupBy(attendanceRecords);
     const maternalMap = groupBy(maternalRecords);
 
-    const riskCounts = { critical: 0, high: 0, moderate: 0, low: 0 };
+    const riskCounts = { critical: 0, high: 0, moderate: 0, low: 0, unassessed: 0 };
     const whoStatusCounts = { normal: 0, underweight: 0, wasted: 0, stunted: 0, overweight: 0 };
     let maternalHighRisk = 0;
 
@@ -381,7 +380,7 @@ class AIService {
       .sort((a, b) => b.riskScore - a.riskScore);
 
     return {
-      totalAssessed: assessments.length,
+      totalAssessed: assessments.length - riskCounts.unassessed,
       riskCounts,
       whoStatusCounts,
       maternalHighRisk,

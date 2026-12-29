@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import useDashboard from './useDashboard';
 import {
   View,
   Text,
@@ -9,37 +10,8 @@ import {
 } from 'react-native';
 
 const SupervisorDashboard = ({ navigation }) => {
-  const [stats, setStats] = useState({
-    totalCentres: 0,
-    totalBeneficiaries: 0,
-    highRiskAreas: 0,
-    monthlyReports: 0,
-  });
-  const [refreshing, setRefreshing] = useState(false);
-
-  const loadStats = async () => {
-    try {
-      setStats({
-        totalCentres: 25,
-        totalBeneficiaries: 3750,
-        highRiskAreas: 3,
-        monthlyReports: 45,
-      });
-    } catch (error) {
-      console.error('Error loading stats:', error);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    loadStats();
-  }, []);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadStats();
-  };
+  const { stats, refreshing, error, onRefresh } = useDashboard();
+  if (!stats) return <Text style={{ padding: 24 }} onPress={onRefresh}>{error || 'Loading dashboard...'}</Text>;
 
   const StatCard = ({ title, value, subtitle, color }) => (
     <View style={[styles.statCard, { borderLeftColor: color }]}>
@@ -75,54 +47,26 @@ const SupervisorDashboard = ({ navigation }) => {
           color="#2ecc71"
         />
         <StatCard
-          title="High Risk Areas"
-          value={stats.highRiskAreas}
-          subtitle="Require attention"
+          title="High or critical risk"
+          value={stats.healthAlerts}
+          subtitle="Rule-based screening"
           color="#e74c3c"
         />
         <StatCard
-          title="Monthly Reports"
-          value={stats.monthlyReports}
-          subtitle="Generated"
+          title="Vaccinations overdue"
+          value={stats.overdue}
+          subtitle="Pending follow-up"
           color="#f39c12"
         />
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Centre Performance</Text>
-        <View style={styles.tableHeader}>
-          <Text style={styles.tableHeaderText}>Centre</Text>
-          <Text style={styles.tableHeaderText}>Attendance</Text>
-          <Text style={styles.tableHeaderText}>Health</Text>
-        </View>
-        <View style={styles.tableRow}>
-          <Text style={styles.tableCellText}>Centre A</Text>
-          <Text style={styles.tableCellText}>92%</Text>
-          <Text style={[styles.tableCellText, styles.goodStatus]}>Good</Text>
-        </View>
-        <View style={styles.tableRow}>
-          <Text style={styles.tableCellText}>Centre B</Text>
-          <Text style={styles.tableCellText}>88%</Text>
-          <Text style={[styles.tableCellText, styles.moderateStatus]}>Moderate</Text>
-        </View>
-        <View style={styles.tableRow}>
-          <Text style={styles.tableCellText}>Centre C</Text>
-          <Text style={styles.tableCellText}>85%</Text>
-          <Text style={[styles.tableCellText, styles.poorStatus]}>Needs Attention</Text>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Alerts & Notifications</Text>
-        <View style={[styles.alertItem, styles.highAlert]}>
-          <Text style={styles.alertText}>Centre C showing declining nutrition trends</Text>
-        </View>
-        <View style={[styles.alertItem, styles.mediumAlert]}>
-          <Text style={styles.alertText}>Vaccination coverage below target in 5 centres</Text>
-        </View>
-        <View style={[styles.alertItem, styles.lowAlert]}>
-          <Text style={styles.alertText}>Monthly reports pending from 2 centres</Text>
-        </View>
+        <Text style={styles.sectionTitle}>Centre attendance today</Text>
+        {stats.centres.map(c => <View key={c.id} style={styles.tableRow}>
+          <Text style={styles.tableCellText}>{c.name}</Text>
+          <Text style={styles.tableCellText}>{c.present} present</Text>
+          <Text style={styles.tableCellText}>{c.registered} registered</Text>
+        </View>)}
       </View>
     </ScrollView>
   );

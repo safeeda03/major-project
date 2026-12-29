@@ -78,7 +78,7 @@ const WorkerDashboard = () => {
   const stats = [
     { title: 'Total Beneficiaries', value: data.beneficiaries.length, subtitle: 'Children registered', to: '/beneficiaries' },
     { title: 'Today\'s Attendance', value: presentCount, subtitle: `${todayAttendance.length} records today`, to: '/attendance' },
-    { title: 'Vaccination Due', value: data.dueVaccinations.length, subtitle: 'Pending vaccinations', anchor: 'pending-vaccinations' },
+    { title: 'Vaccination Due', value: data.dueVaccinations.filter(dose => dose.next_due_date.slice(0, 10) <= new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' })).length, subtitle: 'Due today or overdue', anchor: 'pending-vaccinations' },
     { title: 'Health Alerts', value: healthAlerts.length, subtitle: 'Latest non-normal records', anchor: 'health-alerts' }
   ];
 
@@ -125,7 +125,7 @@ const WorkerDashboard = () => {
               </ul>
             </div>
             <div className="section">
-              <h3>AI Malnutrition &amp; Health-Risk Priority</h3>
+              <h3>Rule-based Malnutrition &amp; Health-Risk Priority</h3>
               {data.aiSummary ? (
                 <>
                   <p>
@@ -139,10 +139,10 @@ const WorkerDashboard = () => {
                       <li key={item.beneficiary_id}>
                         <ChildLink id={item.beneficiary_id} /> — <strong>{item.riskLevel.toUpperCase()}</strong> ({item.riskScore}/100)
                       </li>
-                    )) : <li>No beneficiaries currently flagged by AI screening.</li>}
+                    )) : <li>No beneficiaries currently flagged by rule-based screening.</li>}
                   </ul>
                 </>
-              ) : <p>AI risk summary will appear once records are saved.</p>}
+              ) : <p>Rule-based screening summary will appear once records are saved.</p>}
             </div>
           </div>
           

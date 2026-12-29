@@ -8,15 +8,19 @@ import {
   TouchableOpacity,
   Alert,
 } from 'react-native';
+import useRecords from './useRecords';
 import { API } from '../services/api';
 
 const HealthScreen = ({ navigation, route }) => {
   const selectedId = route.params?.beneficiaryId;
+  const { records, reload, error } = useRecords('health', selectedId);
+
+
   const [formData, setFormData] = useState({
     beneficiaryId: selectedId || '',
-    height: '',
+    height: '', position: 'auto',
     weight: '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date(Date.now() + 19800000).toISOString().slice(0, 10),
   });
   const [loading, setLoading] = useState(false);
 
@@ -31,10 +35,11 @@ const HealthScreen = ({ navigation, route }) => {
       await API.health.create(formData);
       Alert.alert('Success', 'Health record saved successfully');
       if (selectedId) return navigation.goBack();
+      reload();
       setFormData({
         ...formData,
         beneficiaryId: '',
-        height: '',
+        height: '', position: 'auto',
         weight: '',
       });
     } catch (error) {
@@ -67,7 +72,14 @@ const HealthScreen = ({ navigation, route }) => {
           </View>
 
           <View style={styles.inputContainer}>
-            <Text style={styles.label}>Height (cm)</Text>
+            <View style={{ flexDirection: 'row' }}>
+              {['auto', 'lying', 'standing'].map(position => (
+                <TouchableOpacity key={position} onPress={() => setFormData({ ...formData, position })}>
+                  <Text style={{ padding: 10, fontWeight: formData.position === position ? 'bold' : 'normal' }}>{position}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={styles.label}>Lying length through day 730, then standing height (cm)</Text>
             <TextInput
               style={styles.input}
               value={formData.height}
@@ -109,19 +121,13 @@ const HealthScreen = ({ navigation, route }) => {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.historyContainer}>
-          <Text style={styles.historyTitle}>Recent Health Records</Text>
-          {[1, 2, 3].map((item) => (
-            <View key={item} style={styles.historyCard}>
-              <View style={styles.historyHeader}>
-                <Text style={styles.historyDate}>2026-08-{30 - item}</Text>
-                <Text style={[styles.historyStatus, styles.normalStatus]}>Normal</Text>
-              </View>
-              <View style={styles.historyDetails}>
-                <Text style={styles.historyDetail}>Height: {80 + item * 2} cm</Text>
-                <Text style={styles.historyDetail}>Weight: {12 + item * 0.5} kg</Text>
-                <Text style={styles.historyDetail}>BMI: {((12 + item * 0.5) / ((0.8 + item * 0.02) ** 2)).toFixed(1)}</Text>
-              </View>
+        <View style={{ padding: 16 }}>
+          <Text style={styles.formTitle}>Recent health records</Text>
+          {error ? <Text onPress={reload}>{error}</Text> : !records.length && <Text>No records found.</Text>}
+          {records.map(item => (
+            <View key={item._id} style={{ paddingVertical: 12 }}>
+              <Text>{item.beneficiary_id} / {item.date.slice(0,10)} / {item.height} cm / {item.weight} kg / {item.who_classification}</Text>
+
             </View>
           ))}
         </View>

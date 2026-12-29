@@ -6,6 +6,43 @@ const AIService = require('../services/aiService');
 const { evaluateMaternalRisk } = require('../controllers/maternalController');
 const ChatbotService = require('../services/chatbotService');
 
+// Published WHO Anthro examples and daily LMS medians (see data/who).
+test('female weight-for-age matches WHO Anthro examples including extreme tails', () => {
+  for (const [days, expected] of [[10, 10.46], [20, 9.14], [30, 8.01], [304, 1.33]]) {
+    const result = assessGrowth({ height: 65, weight: 10, gender: 'female', dob: '2022-01-01',
+      referenceDate: new Date(Date.parse('2022-01-01') + days * 86400000) });
+    assert.equal(result.z_scores.waz, expected);
+  }
+});
+
+test('length, height and BMI medians, day 731 transition and table bounds', () => {
+  function at(days, height, gender = 'male', weight = 12) {
+    return assessGrowth({ height, weight, gender, dob: '2020-01-01',
+      referenceDate: new Date(Date.parse('2020-01-01') + days * 86400000) });
+  }
+  assert.equal(at(730, 87.8018).z_scores.haz, 0);
+  assert.equal(at(731, 87.1303).z_scores.haz, 0);
+  assert.equal(at(1826, 109.4189, 'female').z_scores.haz, 0);
+  assert.equal(at(1827, 109).health_status, 'unassessed');
+  assert.equal(at(-1, 50).z_scores.waz, null);
+  assert.ok(at(0, 49.8842, 'male', 13.4069 * (49.8842 / 100) ** 2).z_scores.baz === 0);
+});
+
+test('position corrections match the daily WHO reference on both sides of 731 days', () => {
+  for (const [days, position, height, expected] of [[730, 'standing', 87.1, 87.8], [731, 'lying', 87.8, 87.1]]) {
+    const base = { gender: 'male', weight: 12, dob: '2020-01-01', referenceDate: new Date(Date.parse('2020-01-01') + days * 86400000) };
+    const result = assessGrowth({ ...base, height, position });
+    assert.equal(result.adjusted_height, expected);
+    assert.deepEqual(result.z_scores, assessGrowth({ ...base, height: expected }).z_scores);
+  }
+});
+
+test('offline assistant explains growth indicators locally', async () => {
+  const result = await ChatbotService.processMessage('Explain WAZ HAZ and BAZ', [], 'en-IN', { role: 'worker' });
+  assert.equal(result.provider, 'local-retrieval');
+  assert.match(result.response, /BMI for age/);
+});
+
 const monthsAgoDob = (months, ref = new Date('2026-12-28T00:00:00.000Z')) => {
   return new Date(ref.getTime() - months * 30.4375 * 86400000).toISOString().slice(0, 10);
 };
@@ -86,7 +123,7 @@ test('WHO LMS detects overweight for child', () => {
   assert.equal(result.health_status, 'overweight');
 });
 
-test('Uses adult BMI reference for pregnant women and older beneficiaries', () => {
+test('Does not apply child or adult BMI thresholds in pregnancy', () => {
   const ref = new Date('2026-12-28T00:00:00.000Z');
   const pregnant = assessGrowth({
     height: 158,
@@ -96,8 +133,8 @@ test('Uses adult BMI reference for pregnant women and older beneficiaries', () =
     beneficiary_type: 'pregnant_woman',
     referenceDate: ref,
   });
-  assert.equal(pregnant.standard_used, 'adult_bmi');
-  assert.equal(pregnant.health_status, 'normal');
+  assert.equal(pregnant.standard_used, 'unavailable');
+  assert.equal(pregnant.health_status, 'unassessed');
   assert.equal(pregnant.z_scores.waz, null);
 });
 

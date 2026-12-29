@@ -3,7 +3,9 @@ const Beneficiary = require('../models/Beneficiary');
 const AIService = require('../services/aiService');
 const { getScopedBeneficiaryIds } = require('../middleware/auth');
 
+const { day, today } = require('../services/recordValidation');
 const getDayRange = (dateInput) => {
+  if (!day(dateInput) || day(dateInput) > today()) return { start: new Date(NaN) };
   const raw = String(dateInput || '').trim();
   const datePart = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : '';
   const start = datePart ? new Date(`${datePart}T00:00:00.000Z`) : new Date(raw);
@@ -14,7 +16,7 @@ const getDayRange = (dateInput) => {
   return { start, end };
 };
 
-const calculateHealthAssessment = async (height, weight, beneficiary, date) => {
+const calculateHealthAssessment = async (height, weight, beneficiary, date, position = 'auto') => {
   const h = Number(height);
   const w = Number(weight);
   if (!Number.isFinite(h) || h < 20 || h > 250 || !Number.isFinite(w) || w < 0.5 || w > 250) {
@@ -22,8 +24,12 @@ const calculateHealthAssessment = async (height, weight, beneficiary, date) => {
     error.statusCode = 400;
     throw error;
   }
+  if (!beneficiary || !day(beneficiary.dob) || day(date) < day(beneficiary.dob)) {
+    throw Object.assign(new Error('Check the beneficiary and measurement date against the birth date.'), { statusCode: 400 });
+  }
   const assessment = await AIService.classifyGrowth({
     height: h,
+    position,
     weight: w,
     dob: beneficiary?.dob,
     gender: beneficiary?.gender,
@@ -32,6 +38,7 @@ const calculateHealthAssessment = async (height, weight, beneficiary, date) => {
   });
   return {
     height: h,
+    position,
     weight: w,
     bmi: assessment.bmi,
     age_months: assessment.age_months,
@@ -46,13 +53,31 @@ const calculateHealthAssessment = async (height, weight, beneficiary, date) => {
   };
 };
 
+// Re-evaluate old records on read so edits to DOB or sex and reference
+// upgrades never leave the dashboard showing an earlier classification.
+async function refreshGrowth(records) {
+  const profiles = await Beneficiary.find({ beneficiary_id: { $in: [...new Set(records.map(r => r.beneficiary_id))] } }).lean();
+  const lookup = new Map(profiles.map(p => [p.beneficiary_id, p]));
+  return Promise.all(records.map(async record => {
+    const row = record.toObject();
+    try {
+      const { assessment, ...values } = await calculateHealthAssessment(row.height, row.weight, lookup.get(row.beneficiary_id), row.date, row.position);
+      return { ...row, ...values };
+    } catch (error) {
+      if (error.statusCode !== 400) throw error;
+      return { ...row, z_scores: {}, growth_flags: [], standard_used: 'unavailable', health_status: 'unassessed',
+        risk_level: 'unassessed', risk_score: null, who_classification: 'Verify measurement or birth date' };
+    }
+  }));
+}
+
 // Get all health records
 exports.getAllHealthRecords = async (req, res) => {
   try {
     const ids = await getScopedBeneficiaryIds(req.user);
     const healthRecords = await HealthRecord.find(ids ? { beneficiary_id: { $in: ids } } : {})
       .sort({ date: -1, createdAt: -1 });
-    res.json(healthRecords);
+    res.json(await refreshGrowth(healthRecords));
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -65,7 +90,7 @@ exports.getHealthRecordById = async (req, res) => {
     if (!healthRecord) {
       return res.status(404).json({ message: 'Health record not found' });
     }
-    res.json(healthRecord);
+    res.json((await refreshGrowth([healthRecord]))[0]);
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -90,7 +115,7 @@ exports.createHealthRecord = async (req, res) => {
     }
 
     const beneficiary = await Beneficiary.findOne({ beneficiary_id }).lean();
-    const { assessment, ...computed } = await calculateHealthAssessment(height, weight, beneficiary, start);
+    const { assessment, ...computed } = await calculateHealthAssessment(height, weight, beneficiary, start, req.body.position);
 
     const matchingRecords = await HealthRecord.find({
       beneficiary_id,
@@ -149,7 +174,7 @@ exports.updateHealthRecord = async (req, res) => {
     }
 
     const beneficiary = await Beneficiary.findOne({ beneficiary_id: targetBeneficiaryId }).lean();
-    const { assessment, ...computed } = await calculateHealthAssessment(effectiveHeight, effectiveWeight, beneficiary, effectiveDate);
+    const { assessment, ...computed } = await calculateHealthAssessment(effectiveHeight, effectiveWeight, beneficiary, effectiveDate, req.body.position ?? current.position);
 
     const healthRecord = await HealthRecord.findByIdAndUpdate(
       req.params.id,
@@ -199,7 +224,7 @@ exports.getHealthRecordsByBeneficiary = async (req, res) => {
       dateKeys.add(dateKey);
       return true;
     });
-    res.json(healthRecords);
+    res.json(await refreshGrowth(healthRecords));
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }

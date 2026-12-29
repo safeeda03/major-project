@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import useDashboard from './useDashboard';
 import {
   View,
   Text,
@@ -9,51 +10,17 @@ import {
 } from 'react-native';
 
 const ParentDashboard = ({ navigation }) => {
-  const [childData, setChildData] = useState({
-    name: 'Rahul Kumar',
-    age: '3 years 2 months',
-    gender: 'Male',
-    status: 'Healthy',
-  });
-  const [stats, setStats] = useState({
-    growthStatus: 'Normal',
-    nutritionStatus: 'Good',
-    vaccination: 'Up to date',
-    attendance: '95%',
-  });
-  const [refreshing, setRefreshing] = useState(false);
-
-  const loadData = async () => {
-    try {
-      // Load child data from API
-    } catch (error) {
-      console.error('Error loading data:', error);
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadData();
-  };
+  const { stats, refreshing, error, onRefresh } = useDashboard();
+  if (!stats) return <Text style={{ padding: 24 }} onPress={onRefresh}>{error || 'Loading dashboard...'}</Text>;
+  const { child: childData, assessment } = stats;
+  if (!childData) return <Text style={{ padding: 24 }}>No linked child. Contact your Anganwadi worker to verify the beneficiary ID.</Text>;
 
   const StatCard = ({ title, value, subtitle, color }) => (
     <TouchableOpacity
       style={[styles.statCard, { borderLeftColor: color }]}
-      onPress={() => {
-        if (title.includes('Growth')) {
-          navigation.navigate('Health');
-        } else if (title.includes('Nutrition')) {
-          navigation.navigate('Nutrition');
-        } else if (title.includes('Vaccination')) {
-          navigation.navigate('Vaccination');
-        }
-      }}
+      onPress={() => navigation.navigate('Beneficiary review', {
+        beneficiaryId: childData.beneficiary_id, name: childData.name, type: 'child',
+      })}
     >
       <Text style={styles.statTitle}>{title}</Text>
       <Text style={styles.statValue}>{value}</Text>
@@ -75,14 +42,14 @@ const ParentDashboard = ({ navigation }) => {
 
       <View style={styles.childCard}>
         <View style={styles.childAvatar}>
-          <Text style={styles.avatarText}>RK</Text>
+          <Text style={styles.avatarText}>{childData.name.slice(0, 1)}</Text>
         </View>
         <View style={styles.childInfo}>
           <Text style={styles.childName}>{childData.name}</Text>
-          <Text style={styles.childDetail}>Age: {childData.age}</Text>
+          <Text style={styles.childDetail}>Born: {childData.dob.slice(0, 10)}</Text>
           <Text style={styles.childDetail}>Gender: {childData.gender}</Text>
           <View style={styles.statusBadge}>
-            <Text style={styles.statusText}>{childData.status}</Text>
+            <Text style={styles.statusText}>{childData.beneficiary_id}</Text>
           </View>
         </View>
       </View>
@@ -90,55 +57,36 @@ const ParentDashboard = ({ navigation }) => {
       <View style={styles.statsContainer}>
         <StatCard
           title="Growth Status"
-          value={stats.growthStatus}
-          subtitle="On track"
+          value={assessment?.growth?.health_status || 'No record'}
+          subtitle="Latest assessment"
           color="#2ecc71"
         />
         <StatCard
           title="Nutrition Status"
-          value={stats.nutritionStatus}
-          subtitle="Balanced diet"
+          value={assessment?.latestNutritionStatus || 'No record'}
+          subtitle="Last recorded"
           color="#3498db"
         />
         <StatCard
           title="Vaccination"
-          value={stats.vaccination}
-          subtitle="Next due in 2 months"
+          value={stats.vaccinationDue}
+          subtitle="Due today or overdue"
           color="#f39c12"
         />
         <StatCard
           title="Attendance"
-          value={stats.attendance}
-          subtitle="This month"
+          value={assessment?.attendanceRate == null ? 'No record' : assessment.attendanceRate + '%'}
+          subtitle="Last 30 days"
           color="#9b59b6"
         />
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Recent Recommendations</Text>
-        <View style={styles.recommendationItem}>
-          <Text style={styles.recommendationText}>
-            • Continue iron-rich foods for better hemoglobin levels
-          </Text>
-        </View>
-        <View style={styles.recommendationItem}>
-          <Text style={styles.recommendationText}>
-            • Ensure regular protein intake for growth
-          </Text>
-        </View>
-        <View style={styles.recommendationItem}>
-          <Text style={styles.recommendationText}>
-            • Next vaccination due: Polio Booster - 15th Oct 2026
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Growth Chart</Text>
-        <View style={styles.chartPlaceholder}>
-          <Text style={styles.chartText}>Weight and height tracking chart</Text>
-          <Text style={styles.chartSubtext}>will be displayed here</Text>
-        </View>
+        <Text style={styles.sectionTitle}>Vaccination follow-up</Text>
+        {!stats.schedule.length && <Text>No scheduled follow-ups.</Text>}
+        {stats.schedule.map(d => <Text key={d.id} style={{ paddingVertical: 8 }}>
+          {d.name} / {d.vaccine} / {d.due} / {d.due < stats.today ? 'Overdue' : d.due === stats.today ? 'Due today' : 'Upcoming'}
+        </Text>)}
       </View>
     </ScrollView>
   );

@@ -11,9 +11,9 @@ const Health = () => {
   const isParent = user?.role === 'parent';
   const [formData, setFormData] = useState({
     beneficiary_id: '',
-    height: '',
+    height: '', position: 'auto',
     weight: '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }),
   });
   const [loading, setLoading] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -118,7 +118,7 @@ const Health = () => {
         ? `${response.message || 'Health record saved!'} WHO: ${who.who_classification} (Risk: ${who.riskLevel?.toUpperCase()}).`
         : (response.message || 'Health record saved successfully!'));
       setPreview(who || null);
-      setFormData({ beneficiary_id: '', height: '', weight: '', date: new Date().toISOString().split('T')[0] });
+      setFormData({ beneficiary_id: '', height: '', position: 'auto', weight: '', date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }) });
       setRecords(await healthAPI.getAll());
     } catch (err) {
       setError(err.message || 'Failed to save health record');
@@ -183,25 +183,32 @@ const Health = () => {
             <>
               <div className="form-container">
                 <h3>Add Health Measurement</h3>
-                <p className="form-hint">For children 0–60 months, WHO 2006 LMS Z-scores (WAZ, HAZ, BAZ) and AI malnutrition risk are computed automatically.</p>
+                <p className="form-hint">For children 0–60 months, WHO daily tables provide WAZ, HAZ and BAZ. Rule-based screening points are not a probability or a diagnosis.</p>
                 <form onSubmit={handleSubmit}>
                   <div className="form-group">
                     <label>Beneficiary</label>
                     <select name="beneficiary_id" value={formData.beneficiary_id} onChange={handleChange} required>
                       <option value="">Select beneficiary</option>
-                      {beneficiaries.map((b) => (
+                      {beneficiaries.filter(b => (b.beneficiary_type || 'child') === 'child').map((b) => (
                         <option key={b._id} value={b.beneficiary_id}>
                           {b.name} ({b.beneficiary_id} — {b.beneficiary_type?.replace('_', ' ')})
                         </option>
                       ))}
                     </select>
                   </div>
-                  <div className="form-group"><label>Height (cm)</label><input type="number" step="0.1" min="20" max="250" name="height" value={formData.height} onChange={handleChange} required /></div>
+                  <div className="form-group"><label htmlFor="position">Measurement position</label>
+                    <select id="position" name="position" value={formData.position} onChange={handleChange}>
+                      <option value="auto">Assume age-appropriate position</option>
+                      <option value="lying">Lying length</option>
+                      <option value="standing">Standing height</option>
+                    </select>
+                  </div>
+                  <div className="form-group"><label>Length or height (cm)</label><small>Use lying length through day 730, then standing height.</small><input type="number" step="0.1" min="20" max="250" name="height" value={formData.height} onChange={handleChange} required /></div>
                   <div className="form-group"><label>Weight (kg)</label><input type="number" step="0.1" min="0.5" max="250" name="weight" value={formData.weight} onChange={handleChange} required /></div>
                   <div className="form-group"><label>Date</label><input type="date" name="date" value={formData.date} onChange={handleChange} required /></div>
                   <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <button type="button" className="secondary-btn" onClick={handlePreviewWHO} disabled={previewLoading || loading}>
-                      {previewLoading ? 'Calculating...' : 'Preview WHO Z-Scores & AI Risk'}
+                      {previewLoading ? 'Calculating...' : 'Preview WHO Z-Scores & Rule-based Risk'}
                     </button>
                     <button type="submit" className="submit-btn" disabled={loading}>
                       {loading ? 'Saving...' : 'Save Health Record'}
@@ -213,11 +220,12 @@ const Health = () => {
 
                 {preview && (
                   <div className="form-container" style={{ marginTop: '1rem', borderLeft: '4px solid #165C55' }}>
-                    <h4>WHO Growth &amp; AI Risk Preview</h4>
-                    <p><strong>Standard:</strong> {preview.standard_used === 'who_lms_0_60m' ? `WHO 2006 LMS (${preview.age_months} months)` : 'Adult BMI Reference'}</p>
+                    <h4>WHO Growth &amp; Rule-based Risk Preview</h4>
+                    <p><strong>Standard:</strong> {preview.standard_used === 'who_lms_0_60m' ? `WHO 2006 LMS (${preview.age_months} months)` : 'Outside the supported child reference'}</p>
                     <p><strong>Classification:</strong> {preview.who_classification}</p>
+                    {preview.adjusted_height && <p>WHO calculation uses {preview.adjusted_height} cm at {preview.age_days} days.</p>}
                     <p><strong>BMI:</strong> {preview.bmi} &nbsp;|&nbsp; <strong>WAZ:</strong> {formatZ(preview.z_scores?.waz)} &nbsp;|&nbsp; <strong>HAZ:</strong> {formatZ(preview.z_scores?.haz)} &nbsp;|&nbsp; <strong>BAZ:</strong> {formatZ(preview.z_scores?.baz)}</p>
-                    <p><strong>AI Risk Level:</strong> <span className={`severity-badge alert-${preview.riskLevel === 'critical' ? 'high' : preview.riskLevel}`}>{preview.riskLevel?.toUpperCase()}</span> (Score: {preview.riskScore}/100)</p>
+                    <p><strong>Rule-based Risk Level:</strong> <span className={`severity-badge alert-${preview.riskLevel === 'critical' ? 'high' : preview.riskLevel}`}>{preview.riskLevel?.toUpperCase()}</span> (Score: {preview.riskScore}/100)</p>
                     {preview.factors?.length > 0 && (
                       <>
                         <p><strong>Risk Factors:</strong></p>

@@ -1,3 +1,4 @@
+const { validateDose } = require('../services/recordValidation');
 const Vaccination = require('../models/Vaccination');
 const { getScopedBeneficiaryIds } = require('../middleware/auth');
 
@@ -32,6 +33,8 @@ exports.createVaccination = async (req, res) => {
     const ids = await getScopedBeneficiaryIds(req.user);
     if (!req.user.centreId || !ids.includes(beneficiary_id)) return res.status(403).json({ message: 'This child does not belong to your centre.' });
 
+    const invalid = validateDose(req.body);
+    if (invalid) return res.status(400).json({ message: invalid });
     const vaccination = new Vaccination({
       beneficiary_id,
       vaccine,
@@ -62,6 +65,8 @@ exports.updateVaccination = async (req, res) => {
     if (req.user.role !== 'supervisor' && !ids.includes(current.beneficiary_id)) return res.status(403).json({ message: 'This record is outside your access.' });
     const targetBeneficiaryId = beneficiary_id || current.beneficiary_id;
     if (req.user.role === 'worker' && !ids.includes(targetBeneficiaryId)) return res.status(403).json({ message: 'This child does not belong to your centre.' });
+    const invalid = validateDose({ ...current.toObject(), ...req.body });
+    if (invalid) return res.status(400).json({ message: invalid });
     const vaccination = await Vaccination.findByIdAndUpdate(
       req.params.id,
       {
@@ -182,7 +187,7 @@ exports.getPendingVaccinations = async (req, res) => {
 // Get due vaccinations
 exports.getDueVaccinations = async (req, res) => {
   try {
-    const today = new Date();
+    const today = new Date(require('../services/recordValidation').today());
     const ids = await getScopedBeneficiaryIds(req.user);
     const dueVaccinations = await Vaccination.find({
       ...(ids ? { beneficiary_id: { $in: ids } } : {}),

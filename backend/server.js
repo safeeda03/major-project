@@ -28,7 +28,7 @@ app.use(cors({
     return callback(null, false);
   },
 }));
-app.use(express.json());
+app.use(express.json({ limit: '3mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // OCR originals are retained privately for authenticated review. There is no
@@ -510,7 +510,7 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-app.listen(PORT, () => {
+app.listen(PORT, process.env.POSHAN_DEMO === '1' ? '127.0.0.1' : undefined, () => {
   console.log(`PoshanAI Backend Server running on port ${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
 });

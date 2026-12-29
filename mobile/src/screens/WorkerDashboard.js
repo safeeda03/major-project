@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import useDashboard from './useDashboard';
 import {
   View,
   Text,
@@ -10,41 +11,8 @@ import {
 import { API } from '../services/api';
 
 const WorkerDashboard = ({ navigation }) => {
-  const [stats, setStats] = useState({
-    totalBeneficiaries: 0,
-    todayAttendance: 0,
-    vaccinationDue: 0,
-    healthAlerts: 0,
-  });
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const loadStats = async () => {
-    try {
-      // Load dashboard statistics
-      // This would be replaced with actual API calls
-      setStats({
-        totalBeneficiaries: 150,
-        todayAttendance: 142,
-        vaccinationDue: 12,
-        healthAlerts: 5,
-      });
-    } catch (error) {
-      console.error('Error loading stats:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    loadStats();
-  }, []);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadStats();
-  };
+  const { stats, refreshing, error, onRefresh } = useDashboard();
+  if (!stats) return <Text style={{ padding: 24 }} onPress={onRefresh}>{error || 'Loading dashboard...'}</Text>;
 
   const StatCard = ({ title, value, subtitle, color }) => (
     <TouchableOpacity
@@ -57,6 +25,8 @@ const WorkerDashboard = ({ navigation }) => {
           navigation.navigate('Attendance');
         } else if (title.includes('Vaccination')) {
           navigation.navigate('Vaccination');
+        } else {
+          navigation.navigate('Beneficiaries');
         }
       }}
     >
@@ -82,56 +52,35 @@ const WorkerDashboard = ({ navigation }) => {
         <StatCard
           title="Total Beneficiaries"
           value={stats.totalBeneficiaries}
-          subtitle="Children registered"
+          subtitle="All registered profiles"
           color="#3498db"
         />
         <StatCard
           title="Today's Attendance"
           value={stats.todayAttendance}
-          subtitle="94.6% attendance"
+          subtitle="Present today"
           color="#2ecc71"
         />
         <StatCard
           title="Vaccination Due"
           value={stats.vaccinationDue}
-          subtitle="This month"
+          subtitle="Due today or overdue"
           color="#f39c12"
         />
         <StatCard
           title="Health Alerts"
           value={stats.healthAlerts}
-          subtitle="Action required"
+          subtitle="High or critical (rule-based)"
           color="#e74c3c"
         />
       </View>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Recent Activities</Text>
-        <View style={styles.activityItem}>
-          <View style={styles.activityDot} />
-          <Text style={styles.activityText}>Added 3 new beneficiaries</Text>
-        </View>
-        <View style={styles.activityItem}>
-          <View style={styles.activityDot} />
-          <Text style={styles.activityText}>Updated health records for 5 children</Text>
-        </View>
-        <View style={styles.activityItem}>
-          <View style={styles.activityDot} />
-          <Text style={styles.activityText}>Recorded attendance for today</Text>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Pending Tasks</Text>
-        <View style={styles.taskItem}>
-          <Text style={styles.taskText}>• Follow up on missed vaccinations</Text>
-        </View>
-        <View style={styles.taskItem}>
-          <Text style={styles.taskText}>• Complete nutrition assessment</Text>
-        </View>
-        <View style={styles.taskItem}>
-          <Text style={styles.taskText}>• Review OCR uploaded documents</Text>
-        </View>
+        <Text style={styles.sectionTitle}>Vaccination follow-up</Text>
+        {!stats.schedule.length && <Text>No scheduled follow-ups.</Text>}
+        {stats.schedule.map(d => <Text key={d.id} style={{ paddingVertical: 8 }}>
+          {d.name} / {d.vaccine} / {d.due} / {d.due < stats.today ? 'Overdue' : d.due === stats.today ? 'Due today' : 'Upcoming'}
+        </Text>)}
       </View>
     </ScrollView>
   );

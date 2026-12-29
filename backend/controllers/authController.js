@@ -95,7 +95,7 @@ exports.register = async (req, res) => {
       if (!workerId || centre.worker_id !== workerId) return res.status(400).json({ message: 'Invalid Anganwadi Worker ID. Please check the ID provided by your Supervisor.' });
       if (await User.exists({ workerId })) return res.status(409).json({ message: 'This Anganwadi Worker ID is already linked to an account.' });
     } else if (role === 'parent') {
-      beneficiary = await Beneficiary.findOne({ beneficiary_id: beneficiaryId, beneficiary_type: 'child' });
+      beneficiary = await Beneficiary.findOne({ beneficiary_id: beneficiaryId, beneficiary_type: { $in: ['child', null] } });
       if (!beneficiary) return res.status(400).json({ message: 'Invalid Beneficiary ID. Please enter the Beneficiary ID provided by your Anganwadi Worker.' });
       if (await User.exists({ beneficiaryId })) return res.status(409).json({ message: 'This Beneficiary ID is already linked to a parent account.' });
       if (beneficiary.parent_id && await User.exists({ user_id: beneficiary.parent_id, role: 'parent' })) {

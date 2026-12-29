@@ -8,14 +8,18 @@ import {
   TouchableOpacity,
   Alert,
 } from 'react-native';
+import useRecords from './useRecords';
 import { API } from '../services/api';
 
 const VaccinationScreen = ({ navigation, route }) => {
   const selectedId = route.params?.beneficiaryId;
+  const { records, reload, error } = useRecords('vaccination', selectedId);
+  const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+
   const [formData, setFormData] = useState({
     beneficiaryId: selectedId || '',
     vaccine: '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date(Date.now() + 19800000).toISOString().slice(0, 10),
     nextDueDate: '',
   });
   const [loading, setLoading] = useState(false);
@@ -31,6 +35,7 @@ const VaccinationScreen = ({ navigation, route }) => {
       await API.vaccination.create(formData);
       Alert.alert('Success', 'Vaccination record saved successfully');
       if (selectedId) return navigation.goBack();
+      reload();
       setFormData({
         ...formData,
         beneficiaryId: '',
@@ -106,26 +111,13 @@ const VaccinationScreen = ({ navigation, route }) => {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.scheduleContainer}>
-          <Text style={styles.scheduleTitle}>Vaccination Schedule</Text>
-          {[
-            { vaccine: 'BCG', age: 'At birth', status: 'Completed' },
-            { vaccine: 'Polio', age: '6 weeks', status: 'Completed' },
-            { vaccine: 'DPT', age: '6 weeks', status: 'Completed' },
-            { vaccine: 'Hepatitis B', age: 'At birth', status: 'Completed' },
-            { vaccine: 'MMR', age: '9 months', status: 'Due' },
-          ].map((item, index) => (
-            <View key={index} style={styles.scheduleCard}>
-              <View style={styles.scheduleInfo}>
-                <Text style={styles.vaccineName}>{item.vaccine}</Text>
-                <Text style={styles.vaccineAge}>{item.age}</Text>
-              </View>
-              <View style={[
-                styles.statusBadge,
-                item.status === 'Completed' ? styles.completedStatus : styles.dueStatus
-              ]}>
-                <Text style={styles.statusText}>{item.status}</Text>
-              </View>
+        <View style={{ padding: 16 }}>
+          <Text style={styles.formTitle}>Recent vaccination records</Text>
+          {error ? <Text onPress={reload}>{error}</Text> : !records.length && <Text>No records found.</Text>}
+          {records.map(item => (
+            <View key={item._id} style={{ paddingVertical: 12 }}>
+              <Text>{item.beneficiary_id} / {item.vaccine} / {item.completed ? 'Completed' : !item.next_due_date ? 'Recorded' : item.next_due_date.slice(0,10) + ' ' + (item.next_due_date.slice(0,10) < today ? 'Overdue' : item.next_due_date.slice(0,10) === today ? 'Due today' : 'Upcoming')}</Text>
+
             </View>
           ))}
         </View>

@@ -10,7 +10,7 @@ const Vaccination = () => {
   const [formData, setFormData] = useState({
     beneficiary_id: '',
     vaccine: '',
-    date: new Date().toISOString().split('T')[0],
+    date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }),
     next_due_date: ''
   });
   const [loading, setLoading] = useState(false);
@@ -20,8 +20,27 @@ const Vaccination = () => {
   const [records, setRecords] = useState([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
 
+  const loadSchedule = async () => {
+    try { setRecords(await vaccinationAPI.getAll()); }
+    catch (err) { setError(err.message || 'Could not load vaccinations.'); }
+  };
+  const toggle = async record => {
+    setLoading(true);
+    setError('');
+    try {
+      await (record.completed ? vaccinationAPI.markIncomplete : vaccinationAPI.markCompleted)(record._id);
+      await loadSchedule();
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  };
+  const todayKey = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+  const statusOf = record => {
+    if (record.completed) return 'Completed';
+    const due = record.next_due_date?.slice(0, 10);
+    return !due ? 'Recorded' : due < todayKey ? 'Overdue' : due === todayKey ? 'Due today' : 'Upcoming';
+  };
   useEffect(() => {
-    if (!isParent) return;
+    if (!isParent) { loadSchedule(); return; }
     const loadChild = async () => {
       setRecordsLoading(true);
       setError('');
@@ -53,12 +72,13 @@ const Vaccination = () => {
     setMessage('');
 
     try {
-      const response = await vaccinationAPI.create(formData);
+      await vaccinationAPI.create({ ...formData, beneficiary_id: formData.beneficiary_id.trim().toUpperCase() });
+      await loadSchedule();
       setMessage('Vaccination record saved successfully!');
       setFormData({
         beneficiary_id: isParent ? linkedChild?.beneficiary_id || '' : '',
         vaccine: '',
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }),
         next_due_date: ''
       });
     } catch (err) {
@@ -84,8 +104,7 @@ const Vaccination = () => {
               <div className="records-table-wrapper"><table className="records-table"><thead><tr><th>Vaccine</th><th>Vaccination date</th><th>Next due date</th><th>Status</th></tr></thead><tbody>
                 {sortedRecords.length ? sortedRecords.map((record) => {
                   const dueDate = record.next_due_date ? new Date(record.next_due_date) : null;
-                  const today = new Date(); today.setHours(0, 0, 0, 0);
-                  const status = record.completed ? 'Completed' : dueDate && dueDate < today ? 'Overdue' : 'Pending';
+                  const status = statusOf(record);
                   return <tr key={record._id}><td>{record.vaccine}</td><td>{record.date ? new Date(record.date).toLocaleDateString() : '—'}</td><td>{dueDate ? dueDate.toLocaleDateString() : '—'}</td><td>{status}</td></tr>;
                 }) : <tr><td colSpan="4">No vaccination records have been added for this child.</td></tr>}
               </tbody></table></div>
@@ -143,6 +162,18 @@ const Vaccination = () => {
               {error && <div className="error-message">{error}</div>}
             </form>
           </div>}
+          {!isParent && <section className="form-container records-container">
+            <h3>Vaccination schedule</h3>
+            <p>{['Overdue', 'Due today', 'Upcoming'].map(label => label + ' ' + records.filter(r => statusOf(r) === label).length).join(' | ')}</p>
+            <div className="records-table-wrapper"><table className="records-table">
+              <thead><tr><th>Beneficiary</th><th>Vaccine</th><th>Given</th><th>Next due</th><th>Status</th><th>Follow-up</th></tr></thead>
+              <tbody>{[...records].sort((a,b) => (a.next_due_date || 'z').localeCompare(b.next_due_date || 'z')).map(r =>
+                <tr key={r._id}><td>{r.beneficiary_id}</td><td>{r.vaccine}</td><td>{r.date.slice(0,10)}</td>
+                  <td>{r.next_due_date?.slice(0,10) || '-'}</td><td>{statusOf(r)}</td>
+                  <td>{r.next_due_date && <button type="button" className="edit-btn" disabled={loading} onClick={() => toggle(r)}>{r.completed ? 'Reopen' : 'Mark complete'}</button>}</td></tr>)}
+              </tbody>
+            </table></div>
+          </section>}
         </main>
       </div>
     </div>

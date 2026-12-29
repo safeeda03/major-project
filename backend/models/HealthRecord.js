@@ -6,6 +6,7 @@ const healthRecordSchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  position: { type: String, enum: ['auto', 'lying', 'standing'], default: 'auto' },
   height: {
     type: Number,
     required: true,
@@ -26,7 +27,7 @@ const healthRecordSchema = new mongoose.Schema({
   },
   standard_used: {
     type: String,
-    enum: ['who_lms_0_60m', 'adult_bmi'],
+    enum: ['who_lms_0_60m', 'adult_bmi', 'unavailable'],
     default: 'adult_bmi'
   },
   z_scores: {
@@ -41,7 +42,7 @@ const healthRecordSchema = new mongoose.Schema({
   growth_flags: [{ type: String }],
   risk_level: {
     type: String,
-    enum: ['low', 'moderate', 'high', 'critical'],
+    enum: ['low', 'moderate', 'high', 'critical', 'unassessed'],
     default: 'low'
   },
   risk_score: {
@@ -52,7 +53,7 @@ const healthRecordSchema = new mongoose.Schema({
   },
   health_status: {
     type: String,
-    enum: ['normal', 'underweight', 'overweight', 'stunted', 'wasted'],
+    enum: ['normal', 'underweight', 'overweight', 'stunted', 'wasted', 'unassessed'],
     default: 'normal'
   },
   date: {

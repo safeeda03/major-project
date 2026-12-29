@@ -33,7 +33,7 @@ test('child review displays scores and doses and keeps the beneficiary ID for al
   API.ai.getRisk.mockResolvedValue({ growth: { z_scores: { waz: 0, haz: 1, baz: 0 } }, factors: [] });
   API.vaccination.getByBeneficiary.mockResolvedValue([{ _id: '1', date: '2026-01-01', vaccine: 'Demo dose' }]);
   const { view, navigation } = await renderReview('child');
-  expect(JSON.stringify(view.toJSON())).toContain('Estimated Z-scores');
+  expect(JSON.stringify(view.toJSON())).toContain('WHO Z-scores');
   expect(JSON.stringify(view.toJSON())).toContain('Demo dose');
   view.root.findAllByType(TouchableOpacity).forEach(button => button.props.onPress());
   for (const screen of ['Measurements', 'Nutrition', 'Vaccination', 'Attendance']) {
