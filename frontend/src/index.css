@@ -1117,3 +1117,34 @@ body {
   .ocr-field { grid-template-columns: 1fr; }
   .ocr-preview-media { min-height: 260px; }
 }
+
+.login-box .login-input-wrap input#password,
+.login-box .login-input-wrap input#confirmPassword {
+  padding-right: 4.5rem;
+}
+
+.login-box .login-input-wrap input#confirmPassword {
+  padding-left: 1rem;
+}
+
+.login-input-wrap input::-ms-reveal {
+  display: none;
+}
+
+.password-toggle {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 4px 4px 4px auto;
+  width: 44px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #1d3858;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  background: #edf3fa;
+}

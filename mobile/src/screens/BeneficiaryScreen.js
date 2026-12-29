@@ -11,14 +11,29 @@ import {
 } from 'react-native';
 import { API } from '../services/api';
 
+import { useAuth } from '../context/AuthContext';
+
+const emptyForm = { name: '', dob: '', gender: '', type: 'child', parentId: '' };
+const categories = { child: 'Child', pregnant_woman: 'Pregnant woman', lactating_mother: 'Lactating mother' };
+
+const InputField = ({ label, value, onChangeText, placeholder, keyboardType }) => (
+  <View style={styles.inputContainer}>
+    <Text style={styles.label}>{label}</Text>
+    <TextInput
+      style={styles.input}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      keyboardType={keyboardType}
+    />
+  </View>
+);
+
 const BeneficiaryScreen = ({ navigation }) => {
-  const [formData, setFormData] = useState({
-    name: '',
-    dob: '',
-    gender: '',
-    parentId: '',
-    anganwadiId: '',
-  });
+  const { user } = useAuth();
+  const worker = user?.role === 'worker';
+  const [editing, setEditing] = useState(null);
+  const [formData, setFormData] = useState(emptyForm);
   const [loading, setLoading] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [beneficiaries, setBeneficiaries] = useState([]);
@@ -29,39 +44,32 @@ const BeneficiaryScreen = ({ navigation }) => {
       const result = await API.beneficiaries.getAll();
       setBeneficiaries(Array.isArray(result) ? result : []);
     } catch (_) {
-      setBeneficiaries([]);
+      Alert.alert('Unable to load beneficiaries', 'Check the connection and try again.');
     }
   }, []);
 
   useEffect(() => { loadBeneficiaries(); }, [loadBeneficiaries]);
 
   const handleSubmit = async () => {
-    if (!formData.name || !formData.dob || !formData.gender || !formData.parentId || !formData.anganwadiId) {
-      Alert.alert('Error', 'Please fill in all fields');
+    const birth = new Date(formData.dob);
+    if (!formData.name.trim() || !formData.gender || !Number.isFinite(birth.getTime()) ||
+        birth > new Date() || birth.toISOString().slice(0, 10) !== formData.dob) {
+      Alert.alert('Check details', 'Enter a name, gender and valid birth date in YYYY-MM-DD format.');
       return;
     }
-
     setLoading(true);
     try {
-      await API.beneficiaries.create({
-        name: formData.name,
-        dob: formData.dob,
-        gender: formData.gender.toLowerCase(),
-        parent_id: formData.parentId,
-        anganwadi_id: formData.anganwadiId,
-      });
-      Alert.alert('Success', 'Beneficiary added successfully');
-      setFormData({
-        name: '',
-        dob: '',
-        gender: '',
-        parentId: '',
-        anganwadiId: '',
-      });
+      const data = {
+        name: formData.name.trim(), dob: formData.dob, gender: formData.gender.toLowerCase(),
+        beneficiary_type: formData.type,
+        ...(editing ? {} : { parent_id: formData.parentId.trim() || 'PENDING' }),
+      };
+      if (editing) await API.beneficiaries.update(editing, data);
+      else await API.beneficiaries.create(data);
       setShowModal(false);
       loadBeneficiaries();
     } catch (error) {
-      Alert.alert('Error', 'Failed to add beneficiary');
+      Alert.alert('Error', error.response?.data?.message || 'Could not save beneficiary');
     } finally {
       setLoading(false);
     }
@@ -78,29 +86,16 @@ const BeneficiaryScreen = ({ navigation }) => {
     beneficiary.name?.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
-  const InputField = ({ label, value, onChangeText, placeholder, keyboardType }) => (
-    <View style={styles.inputContainer}>
-      <Text style={styles.label}>{label}</Text>
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        keyboardType={keyboardType}
-      />
-    </View>
-  );
-
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Beneficiaries</Text>
-        <TouchableOpacity
+        {worker && <TouchableOpacity
           style={styles.addButton}
-          onPress={() => setShowModal(true)}
+          onPress={() => { setEditing(null); setFormData(emptyForm); setShowModal(true); }}
         >
           <Text style={styles.addButtonText}>+ Add New</Text>
-        </TouchableOpacity>
+        </TouchableOpacity>}
       </View>
 
       <ScrollView style={styles.content}>
@@ -119,7 +114,9 @@ const BeneficiaryScreen = ({ navigation }) => {
             <TouchableOpacity
               key={beneficiary._id || beneficiary.beneficiary_id}
               style={styles.card}
-              onPress={() => navigation.navigate('Health', { beneficiaryId: beneficiary._id })}
+              onPress={() => navigation.navigate('Beneficiary review', {
+                beneficiaryId: beneficiary.beneficiary_id, name: beneficiary.name, type: beneficiary.beneficiary_type || 'child',
+              })}
             >
               <View style={styles.cardHeader}>
                 <View style={styles.avatar}>
@@ -128,9 +125,19 @@ const BeneficiaryScreen = ({ navigation }) => {
                 <View style={styles.cardInfo}>
                   <Text style={styles.cardName}>{beneficiary.name}</Text>
                   <Text style={styles.cardDetail}>Age: {ageText(beneficiary.dob)}</Text>
-                  <Text style={styles.cardDetail}>Gender: {beneficiary.gender}</Text>
+                  <Text style={styles.cardDetail}>{beneficiary.beneficiary_id} / {categories[beneficiary.beneficiary_type] || beneficiary.beneficiary_type}</Text>
                 </View>
-                <Text style={[styles.status, styles.activeStatus]}>Active</Text>
+                {worker && <TouchableOpacity style={styles.genderButtonActive} onPress={() => {
+                  setEditing(beneficiary._id);
+                  setFormData({
+                    name: beneficiary.name, dob: beneficiary.dob.slice(0, 10),
+                    gender: beneficiary.gender === 'female' ? 'Female' : 'Male',
+                    type: beneficiary.beneficiary_type || 'child',
+                  });
+                  setShowModal(true);
+                }}>
+                  <Text style={{ color: 'white', padding: 10 }}>Edit</Text>
+                </TouchableOpacity>}
               </View>
             </TouchableOpacity>
           ))}
@@ -145,18 +152,24 @@ const BeneficiaryScreen = ({ navigation }) => {
       >
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Add New Beneficiary</Text>
+            <Text style={styles.modalTitle}>{editing ? 'Edit Beneficiary' : 'Add Beneficiary'}</Text>
             <TouchableOpacity onPress={() => setShowModal(false)}>
               <Text style={styles.closeButton}>✕</Text>
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.modalContent}>
+            {!editing && Object.entries(categories).map(([type, title]) => (
+              <TouchableOpacity key={type} style={[styles.genderButton, formData.type === type && styles.genderButtonActive]}
+                onPress={() => setFormData({ ...formData, type, parentId: '', gender: type === 'child' ? '' : 'Female' })}>
+                <Text style={[styles.genderText, formData.type === type && styles.genderTextActive]}>{title}</Text>
+              </TouchableOpacity>
+            ))}
             <InputField
-              label="Child Name"
+              label="Full name"
               value={formData.name}
               onChangeText={(text) => setFormData({ ...formData, name: text })}
-              placeholder="Enter child name"
+              placeholder="Enter full name"
             />
             <InputField
               label="Date of Birth"
@@ -167,7 +180,7 @@ const BeneficiaryScreen = ({ navigation }) => {
             <View style={styles.inputContainer}>
               <Text style={styles.label}>Gender</Text>
               <View style={styles.genderContainer}>
-                {['Male', 'Female'].map((gender) => (
+                {(formData.type === 'child' || formData.type === 'elderly_person' ? ['Male', 'Female'] : ['Female']).map((gender) => (
                   <TouchableOpacity
                     key={gender}
                     style={[
@@ -188,20 +201,12 @@ const BeneficiaryScreen = ({ navigation }) => {
                 ))}
               </View>
             </View>
-            <InputField
-              label="Parent/Guardian ID"
+            {!editing && formData.type === 'child' && <InputField
+              label="Parent ID (optional)"
               value={formData.parentId}
-              onChangeText={(text) => setFormData({ ...formData, parentId: text })}
-              placeholder="Enter parent ID"
-              keyboardType="default"
-            />
-            <InputField
-              label="Anganwadi Centre ID"
-              value={formData.anganwadiId}
-              onChangeText={(text) => setFormData({ ...formData, anganwadiId: text })}
-              placeholder="Enter centre ID"
-              keyboardType="default"
-            />
+              onChangeText={parentId => setFormData({ ...formData, parentId })}
+              placeholder="Enter linked parent ID"
+            />}
 
             <TouchableOpacity
               style={[styles.submitButton, loading && styles.submitButtonDisabled]}
@@ -209,7 +214,7 @@ const BeneficiaryScreen = ({ navigation }) => {
               disabled={loading}
             >
               <Text style={styles.submitButtonText}>
-                {loading ? 'Adding...' : 'Add Beneficiary'}
+                {loading ? 'Saving...' : 'Save beneficiary'}
               </Text>
             </TouchableOpacity>
           </ScrollView>

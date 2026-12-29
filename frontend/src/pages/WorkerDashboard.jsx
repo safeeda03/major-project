@@ -4,24 +4,25 @@ import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
 import Cards, { StatCard } from '../components/Cards';
 import { LineChart, BarChart } from '../components/Charts';
-import { attendanceAPI, beneficiaryAPI, healthAPI, nutritionAPI, vaccinationAPI } from '../services/api';
+import { aiAPI, attendanceAPI, beneficiaryAPI, healthAPI, nutritionAPI, vaccinationAPI } from '../services/api';
 
 const WorkerDashboard = () => {
-  const [data, setData] = useState({ beneficiaries: [], attendance: [], dueVaccinations: [], healthRecords: [], nutritionRecords: [] });
+  const [data, setData] = useState({ beneficiaries: [], attendance: [], dueVaccinations: [], healthRecords: [], nutritionRecords: [], aiSummary: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const loadDashboard = async () => {
       try {
-        const [beneficiaries, attendance, dueVaccinations, healthRecords, nutritionRecords] = await Promise.all([
+        const [beneficiaries, attendance, dueVaccinations, healthRecords, nutritionRecords, aiSummary] = await Promise.all([
           beneficiaryAPI.getAll(),
           attendanceAPI.getAll(),
           vaccinationAPI.getPending(),
           healthAPI.getAll(),
           nutritionAPI.getAll(),
+          aiAPI.getSummary().catch(() => null),
         ]);
-        setData({ beneficiaries, attendance, dueVaccinations, healthRecords, nutritionRecords });
+        setData({ beneficiaries, attendance, dueVaccinations, healthRecords, nutritionRecords, aiSummary });
       } catch (err) {
         setError(err.message || 'Could not load dashboard data.');
       } finally {
@@ -116,12 +117,32 @@ const WorkerDashboard = () => {
 
           <div className="dashboard-sections">
             <div className="section" id="health-alerts" tabIndex="-1">
-              <h3>Health Alerts</h3>
+              <h3>Health Alerts (WHO Growth)</h3>
               <ul className="task-list">
                 {healthAlerts.length ? healthAlerts.map((record) => (
-                  <li key={record._id}><ChildLink id={record.beneficiary_id} /> — {record.health_status}</li>
+                  <li key={record._id}><ChildLink id={record.beneficiary_id} /> — {record.who_classification || record.health_status}</li>
                 )) : <li>No health alerts in current records.</li>}
               </ul>
+            </div>
+            <div className="section">
+              <h3>AI Malnutrition &amp; Health-Risk Priority</h3>
+              {data.aiSummary ? (
+                <>
+                  <p>
+                    <strong>Critical:</strong> {data.aiSummary.riskCounts.critical} &nbsp;|&nbsp;
+                    <strong>High:</strong> {data.aiSummary.riskCounts.high} &nbsp;|&nbsp;
+                    <strong>Moderate:</strong> {data.aiSummary.riskCounts.moderate} &nbsp;|&nbsp;
+                    <strong>Maternal High-Risk:</strong> {data.aiSummary.maternalHighRisk}
+                  </p>
+                  <ul className="task-list">
+                    {data.aiSummary.flaggedBeneficiaries.length ? data.aiSummary.flaggedBeneficiaries.slice(0, 6).map((item) => (
+                      <li key={item.beneficiary_id}>
+                        <ChildLink id={item.beneficiary_id} /> — <strong>{item.riskLevel.toUpperCase()}</strong> ({item.riskScore}/100)
+                      </li>
+                    )) : <li>No beneficiaries currently flagged by AI screening.</li>}
+                  </ul>
+                </>
+              ) : <p>AI risk summary will appear once records are saved.</p>}
             </div>
           </div>
           

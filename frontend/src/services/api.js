@@ -94,6 +94,22 @@ export const reportAPI = {
   getAlertDetails: (type) => request(`/reports/alerts/${type}`)
 };
 
+// Maternal Health API
+export const maternalAPI = {
+  getAll: () => request('/maternal'),
+  getByBeneficiary: (beneficiaryId) => request(`/maternal/beneficiary/${beneficiaryId}`),
+  create: (data) => request('/maternal', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id, data) => request(`/maternal/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id) => request(`/maternal/${id}`, { method: 'DELETE' }),
+};
+
+// AI Growth Assessment & Risk Prediction API
+export const aiAPI = {
+  assess: (data) => request('/ai/assess', { method: 'POST', body: JSON.stringify(data) }),
+  getRisk: (beneficiaryId) => request(`/ai/risk/${beneficiaryId}`),
+  getSummary: () => request('/ai/summary'),
+};
+
 // OCR uses this API to turn extracted text into a worker-reviewed report.
 // The server validates the worker session before either previewing or saving.
 export const reportAssistantAPI = {
@@ -190,7 +206,12 @@ export const chatbotAPI = {
     const extension = audioBlob.type.includes('ogg') ? 'ogg' : 'webm';
     formData.append('audio', audioBlob, `poshanai-voice.${extension}`);
     formData.append('language', language);
-    const response = await fetch('/api/chatbot/voice', { method: 'POST', body: formData });
+    const token = localStorage.getItem('token');
+    const response = await fetch('/api/chatbot/voice', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.message || 'Voice recognition is currently unavailable. Please type your question instead.');
     return data;

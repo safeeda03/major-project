@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { API } from '../services/api';
 
-const VaccinationScreen = ({ navigation }) => {
+const VaccinationScreen = ({ navigation, route }) => {
+  const selectedId = route.params?.beneficiaryId;
   const [formData, setFormData] = useState({
-    beneficiaryId: '',
+    beneficiaryId: selectedId || '',
     vaccine: '',
     date: new Date().toISOString().split('T')[0],
     nextDueDate: '',
@@ -29,6 +30,7 @@ const VaccinationScreen = ({ navigation }) => {
     try {
       await API.vaccination.create(formData);
       Alert.alert('Success', 'Vaccination record saved successfully');
+      if (selectedId) return navigation.goBack();
       setFormData({
         ...formData,
         beneficiaryId: '',
@@ -36,7 +38,7 @@ const VaccinationScreen = ({ navigation }) => {
         nextDueDate: '',
       });
     } catch (error) {
-      Alert.alert('Error', 'Failed to save vaccination record');
+      Alert.alert('Error', error.response?.data?.message || 'Failed to save vaccination record');
     } finally {
       setLoading(false);
     }
@@ -56,6 +58,7 @@ const VaccinationScreen = ({ navigation }) => {
             <Text style={styles.label}>Beneficiary ID</Text>
             <TextInput
               style={styles.input}
+              editable={!selectedId}
               value={formData.beneficiaryId}
               onChangeText={(text) => setFormData({ ...formData, beneficiaryId: text })}
               placeholder="Enter beneficiary ID"

@@ -9,6 +9,7 @@ const alertTitles = {
   nutrition: 'Nutrition risk',
   vaccination: 'Vaccinations overdue',
   attendance: 'Low attendance',
+  maternal: 'High-risk maternal health',
 };
 
 const Alerts = () => {

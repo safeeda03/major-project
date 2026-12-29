@@ -26,4 +26,6 @@ const vaccinationSchema = new mongoose.Schema({
   }
 });
 
+vaccinationSchema.index({ beneficiary_id: 1, next_due_date: 1 });
+
 module.exports = mongoose.model('Vaccination', vaccinationSchema);

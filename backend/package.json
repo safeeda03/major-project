@@ -8,7 +8,8 @@
     "dev": "nodemon server.js",
     "seed": "node seed.js",
     "migrate:auth": "node migrate-auth.js",
-    "test": "node --test tests/ocrWorkflow.test.js"
+    "test:core": "node --test tests/core.integration.js",
+    "test": "node --test tests/milestone50.test.js tests/ocrWorkflow.test.js"
   },
   "keywords": [
     "poshanai",

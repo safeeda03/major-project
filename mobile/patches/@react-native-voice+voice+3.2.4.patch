@@ -2,7 +2,7 @@ diff --git a/node_modules/@react-native-voice/voice/android/src/main/java/com/we
 index f22833e..eb4ebb2 100644
 --- a/node_modules/@react-native-voice/voice/android/src/main/java/com/wenkesj/voice/VoiceModule.java
 +++ b/node_modules/@react-native-voice/voice/android/src/main/java/com/wenkesj/voice/VoiceModule.java
-@@ -147,6 +147,14 @@ public class VoiceModule extends ReactContextBaseJavaModule implements Recogniti
+@@ -147,7 +147,15 @@ public class VoiceModule extends ReactContextBaseJavaModule implements Recogniti
    @Override
    public String getName() {
      return "RCTVoice";

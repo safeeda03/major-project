@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
 import Cards, { StatCard } from '../components/Cards';
-import { reportAPI } from '../services/api';
+import { aiAPI, reportAPI } from '../services/api';
 
 const SupervisorDashboard = () => {
   const [alerts, setAlerts] = useState([]);
@@ -12,6 +12,7 @@ const SupervisorDashboard = () => {
   const [centreStats, setCentreStats] = useState([]);
   const [centreStatsLoading, setCentreStatsLoading] = useState(true);
   const [centreStatsError, setCentreStatsError] = useState('');
+  const [aiSummary, setAiSummary] = useState(null);
 
   useEffect(() => {
     const loadAlerts = async () => {
@@ -22,6 +23,7 @@ const SupervisorDashboard = () => {
           nutrition: 'Nutrition risk',
           vaccination: 'Vaccinations overdue',
           attendance: 'Low attendance',
+          maternal: 'High-risk maternal health',
         };
         setAlerts(liveAlerts.map((alert) => ({
           ...alert,
@@ -37,12 +39,20 @@ const SupervisorDashboard = () => {
       }
     };
     loadAlerts();
+    aiAPI.getSummary().then(setAiSummary).catch(() => {});
   }, []);
+  const totalBeneficiaries = centreStats.reduce((sum, c) => sum + (c.beneficiaries || 0), 0);
+  const highRiskCount = aiSummary
+    ? (aiSummary.riskCounts.critical + aiSummary.riskCounts.high)
+    : centreStats.reduce((sum, c) => sum + (c.healthRisk || 0) + (c.maternalRisk || 0), 0);
+  const maternalHighRisk = aiSummary
+    ? aiSummary.maternalHighRisk
+    : centreStats.reduce((sum, c) => sum + (c.maternalRisk || 0), 0);
   const stats = [
     { title: 'Total Centres', value: centreStatsLoading ? '…' : String(centreStats.length), subtitle: 'Under supervision', to: '/statistics' },
-    { title: 'Total Beneficiaries', value: '45', subtitle: 'Across all centres', to: '/beneficiaries' },
-    { title: 'High Risk Areas', value: '3', subtitle: 'Require attention', to: '/alerts' },
-    { title: 'This Month Reports', value: '45', subtitle: 'Generated', to: '/reports' }
+    { title: 'Total Beneficiaries', value: centreStatsLoading ? '…' : String(totalBeneficiaries), subtitle: 'Across all centres', to: '/beneficiaries' },
+    { title: 'AI High/Critical Risk', value: centreStatsLoading ? '…' : String(highRiskCount), subtitle: 'Require attention', to: '/alerts' },
+    { title: 'Maternal High-Risk', value: centreStatsLoading ? '…' : String(maternalHighRisk), subtitle: 'ANC/PNC review needed', to: '/maternal' }
   ];
 
   useEffect(() => {
@@ -83,12 +93,13 @@ const SupervisorDashboard = () => {
                     <th>Attendance %</th>
                     <th>Health Risks</th>
                     <th>Nutrition Risks</th>
+                    <th>Maternal Risks</th>
                     <th>Vaccinations Due</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {centreStatsLoading && <tr><td colSpan="6">Loading centre statistics…</td></tr>}
-                  {centreStatsError && <tr><td colSpan="6">{centreStatsError}</td></tr>}
+                  {centreStatsLoading && <tr><td colSpan="7">Loading centre statistics…</td></tr>}
+                  {centreStatsError && <tr><td colSpan="7">{centreStatsError}</td></tr>}
                   {!centreStatsLoading && !centreStatsError && centreStats.map((centre) => (
                     <tr key={centre.centre_id}>
                       <td>{centre.centreName}</td>
@@ -96,10 +107,11 @@ const SupervisorDashboard = () => {
                       <td>{centre.attendanceRate === null ? 'No records' : `${centre.attendanceRate}%`}</td>
                       <td>{centre.healthRisk}</td>
                       <td>{centre.nutritionRisk}</td>
+                      <td>{centre.maternalRisk || 0}</td>
                       <td>{centre.pendingVaccinations}</td>
                     </tr>
                   ))}
-                  {!centreStatsLoading && !centreStatsError && centreStats.length === 0 && <tr><td colSpan="6">No centre statistics are available.</td></tr>}
+                  {!centreStatsLoading && !centreStatsError && centreStats.length === 0 && <tr><td colSpan="7">No centre statistics are available.</td></tr>}
                 </tbody>
               </table>
               </div>

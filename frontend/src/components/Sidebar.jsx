@@ -1,13 +1,16 @@
 import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const Sidebar = ({ role }) => {
   const { user } = useAuth();
+  const location = useLocation();
   const menuItems = {
     worker: [
       { name: 'Dashboard', path: '/worker-dashboard' },
       { name: 'Beneficiaries', path: '/beneficiaries' },
-      { name: 'Health Records', path: '/health' },
+      { name: 'Health & WHO Growth', path: '/health' },
+      { name: 'Maternal Health', path: '/maternal' },
       { name: 'Nutrition', path: '/nutrition' },
       { name: 'Vaccination', path: '/vaccination' },
       { name: 'Attendance', path: '/attendance' },
@@ -17,6 +20,8 @@ const Sidebar = ({ role }) => {
     ],
     supervisor: [
       { name: 'Dashboard', path: '/supervisor-dashboard' },
+      { name: 'Beneficiaries', path: '/beneficiaries' },
+      { name: 'Maternal Health', path: '/maternal' },
       { name: 'Centres', path: '/centres' },
       { name: 'Statistics', path: '/statistics' },
       { name: 'Reports', path: '/reports' },
@@ -40,9 +45,9 @@ const Sidebar = ({ role }) => {
   return (
     <div className="sidebar">
       <ul className="sidebar-menu">
-        {items.map((item, index) => (
-          <li key={index}>
-            <a href={item.path}>{item.name}</a>
+        {items.map((item) => (
+          <li key={item.path}>
+            <Link to={item.path} className={location.pathname === item.path ? 'active' : undefined}>{item.name}</Link>
           </li>
         ))}
       </ul>

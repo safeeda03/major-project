@@ -59,10 +59,16 @@ exports.updateNutritionRecord = async (req, res) => {
     const ids = await getScopedBeneficiaryIds(req.user);
     if (!current) return res.status(404).json({ message: 'Nutrition record not found' });
     if (req.user.role !== 'supervisor' && !ids.includes(current.beneficiary_id)) return res.status(403).json({ message: 'This record is outside your access.' });
-    if (req.user.role === 'worker' && !ids.includes(beneficiary_id)) return res.status(403).json({ message: 'This child does not belong to your centre.' });
+    const targetBeneficiaryId = beneficiary_id || current.beneficiary_id;
+    if (req.user.role === 'worker' && !ids.includes(targetBeneficiaryId)) return res.status(403).json({ message: 'This child does not belong to your centre.' });
     const nutritionRecord = await NutritionRecord.findByIdAndUpdate(
       req.params.id,
-      { beneficiary_id, nutrition_status, meals, recommendations },
+      {
+        beneficiary_id: targetBeneficiaryId,
+        ...(nutrition_status !== undefined ? { nutrition_status } : {}),
+        ...(meals !== undefined ? { meals } : {}),
+        ...(recommendations !== undefined ? { recommendations } : {}),
+      },
       { new: true, runValidators: true }
     );
 

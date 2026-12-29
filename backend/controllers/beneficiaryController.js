@@ -3,6 +3,7 @@ const Attendance = require('../models/Attendance');
 const HealthRecord = require('../models/HealthRecord');
 const NutritionRecord = require('../models/NutritionRecord');
 const Vaccination = require('../models/Vaccination');
+const MaternalHealthRecord = require('../models/MaternalHealthRecord');
 const { canAccessBeneficiary } = require('../middleware/auth');
 
 // Get all beneficiaries
@@ -52,7 +53,17 @@ exports.createBeneficiary = async (req, res) => {
     const { name, dob, gender, parent_id, anganwadi_id, beneficiary_type, contact_phone, notes, profile_photo } = req.body;
     const type = beneficiary_type || 'child';
 
-    if (req.user.role !== 'worker') return res.status(403).json({ message: 'Only Anganwadi workers can register beneficiaries.' });
+    if (req.user.role !== 'worker' || !req.user.centreId) return res.status(403).json({ message: 'Only assigned Anganwadi workers can register beneficiaries.' });
+    if (!String(name || '').trim() || !dob || !['male', 'female'].includes(String(gender || '').toLowerCase())) {
+      return res.status(400).json({ message: 'Name, valid date of birth, and gender (male or female) are required.' });
+    }
+    const parsedDob = new Date(dob);
+    if (Number.isNaN(parsedDob.getTime()) || parsedDob > new Date()) {
+      return res.status(400).json({ message: 'Date of birth must be a valid date not in the future.' });
+    }
+    if (!['child', 'pregnant_woman', 'lactating_mother', 'elderly_person'].includes(type)) {
+      return res.status(400).json({ message: 'Invalid beneficiary type.' });
+    }
 
     if (type === 'child' && parent_id && parent_id !== 'PENDING') {
       const linkedChild = await Beneficiary.findOne({ parent_id, beneficiary_type: 'child' });
@@ -108,9 +119,23 @@ exports.updateBeneficiary = async (req, res) => {
       return res.json({ message: 'Beneficiary updated successfully', beneficiary });
     }
 
+    if (dob !== undefined && (!dob || Number.isNaN(Date.parse(dob)) || new Date(dob) > new Date())) {
+      return res.status(400).json({ message: 'Date of birth must be a valid date not in the future.' });
+    }
     const beneficiary = await Beneficiary.findByIdAndUpdate(
       req.params.id,
-      { name, dob, gender, parent_id, anganwadi_id: req.user.centreId, beneficiary_type: beneficiary_type || 'child', contact_phone, notes, profile_photo },
+      {
+        ...(name !== undefined ? { name: String(name).trim() } : {}),
+        ...(dob !== undefined ? { dob } : {}),
+        ...(gender !== undefined ? { gender: String(gender).toLowerCase() } : {}),
+        ...(parent_id !== undefined ? { parent_id } : {}),
+        // Preserve existing anganwadi_id when a supervisor updates a record.
+        anganwadi_id: req.user.role === 'worker' ? req.user.centreId : current.anganwadi_id,
+        beneficiary_type: beneficiary_type || current.beneficiary_type || 'child',
+        ...(contact_phone !== undefined ? { contact_phone } : {}),
+        ...(notes !== undefined ? { notes } : {}),
+        ...(profile_photo !== undefined ? { profile_photo } : {}),
+      },
       { new: true, runValidators: true }
     );
 
@@ -143,7 +168,8 @@ exports.deleteBeneficiary = async (req, res) => {
       Attendance.deleteMany({ beneficiary_id: beneficiary.beneficiary_id }),
       HealthRecord.deleteMany({ beneficiary_id: beneficiary.beneficiary_id }),
       NutritionRecord.deleteMany({ beneficiary_id: beneficiary.beneficiary_id }),
-      Vaccination.deleteMany({ beneficiary_id: beneficiary.beneficiary_id })
+      Vaccination.deleteMany({ beneficiary_id: beneficiary.beneficiary_id }),
+      MaternalHealthRecord.deleteMany({ beneficiary_id: beneficiary.beneficiary_id })
     ]);
 
     res.json({ message: 'Beneficiary and related records deleted successfully' });

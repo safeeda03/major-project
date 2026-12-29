@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { API } from '../services/api';
 
-const NutritionScreen = ({ navigation }) => {
+const NutritionScreen = ({ navigation, route }) => {
+  const selectedId = route.params?.beneficiaryId;
   const [formData, setFormData] = useState({
-    beneficiaryId: '',
+    beneficiaryId: selectedId || '',
     nutritionStatus: '',
     meals: '',
     recommendations: '',
@@ -29,6 +30,7 @@ const NutritionScreen = ({ navigation }) => {
     try {
       await API.nutrition.create(formData);
       Alert.alert('Success', 'Nutrition record saved successfully');
+      if (selectedId) return navigation.goBack();
       setFormData({
         ...formData,
         beneficiaryId: '',
@@ -37,7 +39,7 @@ const NutritionScreen = ({ navigation }) => {
         recommendations: '',
       });
     } catch (error) {
-      Alert.alert('Error', 'Failed to save nutrition record');
+      Alert.alert('Error', error.response?.data?.message || 'Failed to save nutrition record');
     } finally {
       setLoading(false);
     }
@@ -57,6 +59,7 @@ const NutritionScreen = ({ navigation }) => {
             <Text style={styles.label}>Beneficiary ID</Text>
             <TextInput
               style={styles.input}
+              editable={!selectedId}
               value={formData.beneficiaryId}
               onChangeText={(text) => setFormData({ ...formData, beneficiaryId: text })}
               placeholder="Enter beneficiary ID"
@@ -69,7 +72,7 @@ const NutritionScreen = ({ navigation }) => {
               style={styles.input}
               value={formData.nutritionStatus}
               onChangeText={(text) => setFormData({ ...formData, nutritionStatus: text })}
-              placeholder="Normal, Underweight, Overweight, etc."
+              placeholder="Normal, underweight, overweight, stunted or wasted"
             />
           </View>
 

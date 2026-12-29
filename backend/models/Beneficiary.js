@@ -42,4 +42,7 @@ const beneficiarySchema = new mongoose.Schema({
   }
 });
 
+beneficiarySchema.index({ anganwadi_id: 1, beneficiary_type: 1 });
+beneficiarySchema.index({ parent_id: 1 });
+
 module.exports = mongoose.model('Beneficiary', beneficiarySchema);

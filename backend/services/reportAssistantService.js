@@ -4,6 +4,7 @@ const NutritionRecord = require('../models/NutritionRecord');
 const Vaccination = require('../models/Vaccination');
 const Attendance = require('../models/Attendance');
 const ActivityRecord = require('../models/ActivityRecord');
+const { assessGrowth } = require('./whoGrowthService');
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isMalayalam = (value) => /[\u0D00-\u0D7F]/.test(value || '');
@@ -37,10 +38,16 @@ const parseBeneficiaryNames = (message, draft = {}) => {
     .map((name) => ({ name }));
 };
 
+const normalizeDateString = (raw) => {
+  const match = String(raw || '').match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (match) return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+  return String(raw || '');
+};
+
 const parseBeneficiaryDetails = (message, fields) => {
   const next = { ...fields };
   const date = String(message || '').match(/\b(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/);
-  if (date) next.dob = date[1].replace(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/, '$3-$2-$1');
+  if (date) next.dob = normalizeDateString(date[1]);
   const gender = String(message || '').match(/\b(male|female|boy|girl)\b/i);
   if (gender) next.gender = /female|girl/i.test(gender[1]) ? 'female' : 'male';
   const parent = String(message || '').match(/(?:parent|guardian)(?:\s+id)?\s*[:#-]?\s*([A-Za-z0-9_-]+)/i);
@@ -81,7 +88,7 @@ const parseFields = (message, draft = {}) => {
   if (weight) fields.weight = Number(weight[1]);
   if (height) fields.height = Number(height[1]);
   if (age) fields.age = age[1];
-  if (date) fields.date = date[1].replace(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/, '$3-$2-$1');
+  if (date) fields.date = normalizeDateString(date[1]);
   if (hasAny(lower, ['today', '\u0d07\u0d28\u0d4d\u0d28\u0d4d'])) fields.date = today();
   const vaccine = text.match(/\b(bcg|opv|polio|dpt|pentavalent|mmr|measles|hepatitis(?: b)?|rotavirus)\b/i);
   if (vaccine) fields.vaccine = vaccine[1];
@@ -164,8 +171,8 @@ class ReportAssistantService {
     if (type === 'attendance') {
       fields.attendance = fields.attendance || beneficiaries
         .map((item) => {
-          const namePattern = item.name.replace(/[.*+?^$\\{\\}()|[\\]\\\\]/g, '\\\\$&');
-          const statusMatch = new RegExp('(?:' + namePattern + '\\\\s*(?:is|was)?\\\\s*(present|absent)|(present|absent)\\\\s*' + namePattern + ')', 'i').exec(message);
+          const namePattern = item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const statusMatch = new RegExp(`(?:${namePattern}\\s*(?:is|was)?\\s*(present|absent)|(present|absent)\\s*${namePattern})`, 'i').exec(message);
           const status = statusMatch?.[1] || statusMatch?.[2];
           return status ? { beneficiary_id: item.beneficiary_id, beneficiary_name: item.name, status: status.toLowerCase() } : null;
         })
@@ -193,7 +200,20 @@ class ReportAssistantService {
     const fields = draft.fields;
     if (draft.operation === 'delete' || draft.reportType === 'delete') {
       if (!fields.beneficiary_id) throw new Error('A specific child or beneficiary ID is required before deleting.');
+      const owned = await Beneficiary.findOne({ beneficiary_id: fields.beneficiary_id, anganwadi_id: user.centreId }).select('beneficiary_id');
+      if (!owned) {
+        const error = new Error('The child is not registered at your centre.');
+        error.statusCode = 403;
+        throw error;
+      }
       if (fields.deleteType === 'beneficiary') {
+        await Promise.all([
+          Attendance.deleteMany({ beneficiary_id: fields.beneficiary_id }),
+          HealthRecord.deleteMany({ beneficiary_id: fields.beneficiary_id }),
+          NutritionRecord.deleteMany({ beneficiary_id: fields.beneficiary_id }),
+          Vaccination.deleteMany({ beneficiary_id: fields.beneficiary_id }),
+          ActivityRecord.deleteMany({ beneficiary_id: fields.beneficiary_id, centre_id: user.centreId }),
+        ]);
         const result = await Beneficiary.deleteOne({ beneficiary_id: fields.beneficiary_id, anganwadi_id: user.centreId });
         return { operation: 'delete', deletedCount: result.deletedCount };
       }
@@ -225,20 +245,53 @@ class ReportAssistantService {
         beneficiary_type: 'child',
       })));
     }
+    let scopedBeneficiary = null;
     if (fields.beneficiary_id) {
-      const beneficiary = await Beneficiary.findOne({ beneficiary_id: fields.beneficiary_id, anganwadi_id: user.centreId }).select('beneficiary_id');
-      if (!beneficiary) throw new Error('The child is not registered at your centre.');
+      scopedBeneficiary = await Beneficiary.findOne({ beneficiary_id: fields.beneficiary_id, anganwadi_id: user.centreId }).lean();
+      if (!scopedBeneficiary) throw new Error('The child is not registered at your centre.');
     }
     if (draft.reportType === 'health') {
       const height = Number(fields.height); const weight = Number(fields.weight);
-      const bmi = Number((weight / ((height / 100) ** 2)).toFixed(2));
-      const health_status = bmi < 18.5 ? 'underweight' : bmi >= 25 ? 'overweight' : 'normal';
-      return HealthRecord.findOneAndUpdate({ beneficiary_id: fields.beneficiary_id, date: fields.date }, { beneficiary_id: fields.beneficiary_id, height, weight, bmi, health_status, date: fields.date }, { upsert: true, new: true, runValidators: true });
+      if (!Number.isFinite(height) || height <= 0 || !Number.isFinite(weight) || weight <= 0) {
+        throw new Error('Height and weight must be positive numbers.');
+      }
+      const growth = assessGrowth({
+        height,
+        weight,
+        dob: scopedBeneficiary?.dob,
+        gender: scopedBeneficiary?.gender,
+        beneficiary_type: scopedBeneficiary?.beneficiary_type || 'child',
+        referenceDate: fields.date,
+      });
+      return HealthRecord.findOneAndUpdate(
+        { beneficiary_id: fields.beneficiary_id, date: fields.date },
+        {
+          beneficiary_id: fields.beneficiary_id,
+          height,
+          weight,
+          bmi: growth.bmi,
+          age_months: growth.age_months,
+          standard_used: growth.standard_used,
+          z_scores: growth.z_scores,
+          who_classification: growth.who_classification,
+          growth_flags: growth.growth_flags,
+          health_status: growth.health_status,
+          date: fields.date,
+        },
+        { upsert: true, new: true, runValidators: true }
+      );
     }
     if (draft.reportType === 'nutrition') return NutritionRecord.create({ beneficiary_id: fields.beneficiary_id, nutrition_status: fields.nutrition_status, meals: fields.details, recommendations: fields.recommendations, date: fields.date });
     if (draft.reportType === 'vaccination') return Vaccination.create({ beneficiary_id: fields.beneficiary_id, vaccine: fields.vaccine, date: fields.date, completed: true });
     if (draft.reportType === 'health_screening') return ActivityRecord.create({ activity_type: 'event', centre_id: user.centreId, beneficiary_id: fields.beneficiary_id, date: fields.date, event_type: 'health_screening', details: fields.details, created_by: user.user_id });
     if (draft.reportType === 'attendance') {
+      const rowIds = [...new Set((fields.attendance || []).map((row) => row.beneficiary_id))];
+      const ownedChildren = await Beneficiary.find({ beneficiary_id: { $in: rowIds }, anganwadi_id: user.centreId }).select('beneficiary_id').lean();
+      if (ownedChildren.length !== rowIds.length) {
+        const error = new Error('Attendance can only be saved for children registered at your centre.');
+        error.statusCode = 403;
+        throw error;
+      }
       return Promise.all(fields.attendance.map((row) => Attendance.findOneAndUpdate(
         { beneficiary_id: row.beneficiary_id, date: fields.date },
         { beneficiary_id: row.beneficiary_id, date: fields.date, status: row.status, absence_reason: '' },

@@ -3,6 +3,7 @@ const NutritionRecord = require('../models/NutritionRecord');
 const Vaccination = require('../models/Vaccination');
 const Beneficiary = require('../models/Beneficiary');
 const Attendance = require('../models/Attendance');
+const MaternalHealthRecord = require('../models/MaternalHealthRecord');
 const AnganwadiCentre = require('../models/AnganwadiCentre');
 const { getScopedBeneficiaryIds } = require('../middleware/auth');
 
@@ -106,13 +107,14 @@ exports.getCentreStatistics = async (req, res) => {
     if (req.user.role !== 'supervisor') return res.status(403).json({ message: 'Only supervisors can view centre statistics.' });
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const [centres, beneficiaries, healthRecords, nutritionRecords, vaccinations, attendance] = await Promise.all([
+    const [centres, beneficiaries, healthRecords, nutritionRecords, vaccinations, attendance, maternalRecords] = await Promise.all([
       AnganwadiCentre.find(),
       Beneficiary.find(),
       HealthRecord.find(),
       NutritionRecord.find(),
       Vaccination.find({ completed: { $ne: true } }),
-      Attendance.find({ date: { $gte: thirtyDaysAgo } })
+      Attendance.find({ date: { $gte: thirtyDaysAgo } }),
+      MaternalHealthRecord.find()
     ]);
 
     const centreNames = new Map(centres.map((centre) => [centre.centre_id, centre.name]));
@@ -128,6 +130,7 @@ exports.getCentreStatistics = async (req, res) => {
 
     const latestHealth = new Map(latestRecordsByBeneficiary(healthRecords).map((record) => [record.beneficiary_id, record]));
     const latestNutrition = new Map(latestRecordsByBeneficiary(nutritionRecords).map((record) => [record.beneficiary_id, record]));
+    const latestMaternal = new Map(latestRecordsByBeneficiary(maternalRecords).map((record) => [record.beneficiary_id, record]));
     const attendanceByBeneficiary = attendance.reduce((groups, record) => {
       const current = groups.get(record.beneficiary_id) || { total: 0, units: 0 };
       current.total += 1;
@@ -150,6 +153,10 @@ exports.getCentreStatistics = async (req, res) => {
         const record = latestNutrition.get(beneficiary.beneficiary_id);
         return record && ['underweight', 'stunted', 'wasted'].includes(record.nutrition_status);
       }).length;
+      const maternalRisk = centreBeneficiaries.filter((beneficiary) => {
+        const record = latestMaternal.get(beneficiary.beneficiary_id);
+        return record && record.risk_level === 'high';
+      }).length;
       const attendanceSummary = centreBeneficiaries.reduce((summary, beneficiary) => {
         const record = attendanceByBeneficiary.get(beneficiary.beneficiary_id);
         if (record) { summary.total += record.total; summary.units += record.units; }
@@ -161,6 +168,7 @@ exports.getCentreStatistics = async (req, res) => {
         beneficiaries: centreBeneficiaries.length,
         healthRisk,
         nutritionRisk,
+        maternalRisk,
         pendingVaccinations: vaccinations.filter((record) => beneficiaryIds.has(record.beneficiary_id)).length,
         attendanceRate: attendanceSummary.total ? Math.round((attendanceSummary.units / attendanceSummary.total) * 100) : null
       };
@@ -218,6 +226,18 @@ exports.getAlerts = async (req, res) => {
         severity: 'high',
         message: `${nutritionRisks.length} children at nutrition risk`,
         count: nutritionRisks.length
+      });
+    }
+
+    // Maternal high-risk alerts
+    const latestMaternalRecords = latestRecordsByBeneficiary(await MaternalHealthRecord.find(scope));
+    const maternalRisks = latestMaternalRecords.filter((record) => record.risk_level === 'high');
+    if (maternalRisks.length > 0) {
+      alerts.push({
+        type: 'maternal',
+        severity: 'high',
+        message: `${maternalRisks.length} high-risk maternal checkup${maternalRisks.length === 1 ? '' : 's'} requiring ANM/doctor review`,
+        count: maternalRisks.length
       });
     }
 
@@ -301,6 +321,16 @@ exports.getAlertDetails = async (req, res) => {
         }))
         .filter((record) => record.rate < 80);
       title = 'Low Attendance';
+    } else if (type === 'maternal') {
+      const latestRecords = latestRecordsByBeneficiary(await MaternalHealthRecord.find(scope));
+      records = latestRecords
+        .filter((record) => record.risk_level === 'high')
+        .map((record) => ({
+          beneficiary_id: record.beneficiary_id,
+          status: (record.risk_factors || []).join('; ') || 'High-risk maternal checkup',
+          date: record.date
+        }));
+      title = 'High-Risk Maternal Health';
     } else {
       return res.status(400).json({ message: 'Invalid alert type' });
     }

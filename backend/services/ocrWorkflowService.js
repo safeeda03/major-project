@@ -5,6 +5,7 @@ const NutritionRecord = require('../models/NutritionRecord');
 const Vaccination = require('../models/Vaccination');
 const Attendance = require('../models/Attendance');
 const OcrDocument = require('../models/OcrDocument');
+const { assessGrowth } = require('./whoGrowthService');
 
 const DOCUMENT_TYPES = {
   beneficiary_registration: { label: 'Beneficiary Registration', patterns: [/beneficiary\s*(?:registration|details|id)/i, /child\s*name/i, /date\s*of\s*birth|\bdob\b/i] },
@@ -242,10 +243,28 @@ class OcrWorkflowService {
     const date = parseDate(fields.screeningDate?.value);
     if (selected.includes('health')) {
       const height = parseMeasurement(fields.height?.value, 'cm'); const weight = parseMeasurement(fields.weight?.value, 'kg');
-      if (height === null || weight === null || !date) { const error = new Error('Health saving requires valid height, weight, and screening date.'); error.statusCode = 400; throw error; }
-      const bmi = Number((weight / ((height / 100) ** 2)).toFixed(2));
-      const healthStatus = bmi < 18.5 ? 'underweight' : bmi >= 25 ? 'overweight' : 'normal';
-      const record = await HealthRecord.create({ beneficiary_id: beneficiaryId, height, weight, bmi, health_status: healthStatus, date });
+      if (height === null || weight === null || height <= 0 || weight <= 0 || !date) { const error = new Error('Health saving requires positive height, weight, and a valid screening date.'); error.statusCode = 400; throw error; }
+      const growth = assessGrowth({
+        height,
+        weight,
+        dob: beneficiary.dob,
+        gender: beneficiary.gender,
+        beneficiary_type: beneficiary.beneficiary_type || 'child',
+        referenceDate: date,
+      });
+      const record = await HealthRecord.create({
+        beneficiary_id: beneficiaryId,
+        height,
+        weight,
+        bmi: growth.bmi,
+        age_months: growth.age_months,
+        standard_used: growth.standard_used,
+        z_scores: growth.z_scores,
+        who_classification: growth.who_classification,
+        growth_flags: growth.growth_flags,
+        health_status: growth.health_status,
+        date,
+      });
       saved.push({ module: 'health', id: String(record._id) });
     }
     if (selected.includes('nutrition')) {

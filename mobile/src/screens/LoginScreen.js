@@ -10,11 +10,13 @@ import {
   ScrollView,
   Alert
 } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useAuth } from '../context/AuthContext';
 
 const LoginScreen = ({ navigation }) => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
   const [role, setRole] = useState('worker');
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
@@ -40,7 +42,7 @@ const LoginScreen = ({ navigation }) => {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
-      <ScrollView contentContainerStyle={styles.scrollContainer}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollContainer}>
         <View style={styles.logoContainer}>
           <View style={styles.logoPlaceholder}>
             <Text style={styles.logoText}>PA</Text>
@@ -61,13 +63,25 @@ const LoginScreen = ({ navigation }) => {
           />
 
           <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
+          <View style={styles.passwordField}>
+            <TextInput
+              style={[styles.input, styles.passwordInput]}
+              placeholder="Enter password"
+              value={password}
+              onChangeText={setPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry={!visible}
+            />
+            <TouchableOpacity
+              style={styles.passwordToggle}
+              accessibilityRole="button"
+              accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+              onPress={() => setVisible(current => !current)}
+            >
+              <Icon name={visible ? 'visibility-off' : 'visibility'} size={22} color="#1d3858" />
+            </TouchableOpacity>
+          </View>
 
           <Text style={styles.label}>Role</Text>
           <View style={styles.roleContainer}>
@@ -177,6 +191,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: '#f8f9fa',
   },
+  passwordField: { justifyContent: 'center' },
+  passwordInput: { paddingRight: 72 },
+  passwordToggle: { position: 'absolute', right: 0, padding: 14 },
   roleContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',

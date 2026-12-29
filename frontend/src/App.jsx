@@ -20,7 +20,9 @@ import Statistics from './pages/Statistics';
 import Centres from './pages/Centres';
 import ChildProfile from './pages/ChildProfile';
 import AlertsRecommendations from './pages/AlertsRecommendations';
+import MaternalHealth from './pages/MaternalHealth';
 import ProtectedRoute from './components/ProtectedRoute';
+import { Link } from 'react-router-dom';
 
 function App() {
   return (
@@ -50,8 +52,13 @@ function App() {
             </ProtectedRoute>
           } />
           <Route path="/beneficiaries/:id" element={
-            <ProtectedRoute allowedRoles={['worker']}>
+            <ProtectedRoute allowedRoles={['worker', 'supervisor']}>
               <BeneficiaryDetails />
+            </ProtectedRoute>
+          } />
+          <Route path="/maternal" element={
+            <ProtectedRoute allowedRoles={['worker', 'supervisor']}>
+              <MaternalHealth />
             </ProtectedRoute>
           } />
           <Route path="/child-profile" element={
@@ -123,6 +130,20 @@ function App() {
             <ProtectedRoute allowedRoles={['worker']}>
               <OCR />
             </ProtectedRoute>
+          } />
+          <Route path="/unauthorized" element={
+            <div className="page" style={{ padding: '3rem', textAlign: 'center' }}>
+              <h2>Access Denied</h2>
+              <p>You do not have permission to view this page.</p>
+              <Link to="/login" className="submit-btn" style={{ display: 'inline-block', marginTop: '1rem', textDecoration: 'none' }}>Return to Login</Link>
+            </div>
+          } />
+          <Route path="*" element={
+            <div className="page" style={{ padding: '3rem', textAlign: 'center' }}>
+              <h2>Page Not Found</h2>
+              <p>The page you requested does not exist.</p>
+              <Link to="/login" className="submit-btn" style={{ display: 'inline-block', marginTop: '1rem', textDecoration: 'none' }}>Go Home</Link>
+            </div>
           } />
         </Routes>
       </div>

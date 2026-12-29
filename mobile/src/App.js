@@ -11,6 +11,7 @@ import WorkerDashboard from './screens/WorkerDashboard';
 import SupervisorDashboard from './screens/SupervisorDashboard';
 import ParentDashboard from './screens/ParentDashboard';
 import BeneficiaryScreen from './screens/BeneficiaryScreen';
+import BeneficiaryReview from './screens/BeneficiaryReview';
 import HealthScreen from './screens/HealthScreen';
 import NutritionScreen from './screens/NutritionScreen';
 import VaccinationScreen from './screens/VaccinationScreen';
@@ -78,6 +79,8 @@ function AppNavigator() {
     <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: '#165C55' }, headerTintColor: '#FFFFFF' }}>
       {user ? <>
         <Stack.Screen name="Home" component={HomeTabs} options={{ headerShown: false }} />
+        <Stack.Screen name="Beneficiary review" component={BeneficiaryReview} />
+        <Stack.Screen name="Measurements" component={HealthScreen} />
         <Stack.Screen name="Nutrition" component={NutritionScreen} />
         <Stack.Screen name="Vaccination" component={VaccinationScreen} />
         <Stack.Screen name="Attendance" component={AttendanceScreen} />

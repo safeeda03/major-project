@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { API } from '../services/api';
 
-const AttendanceScreen = ({ navigation }) => {
+const AttendanceScreen = ({ navigation, route }) => {
+  const selectedId = route.params?.beneficiaryId;
   const [formData, setFormData] = useState({
-    beneficiaryId: '',
+    beneficiaryId: selectedId || '',
     date: new Date().toISOString().split('T')[0],
     status: 'present',
   });
@@ -28,13 +29,14 @@ const AttendanceScreen = ({ navigation }) => {
     try {
       await API.attendance.create(formData);
       Alert.alert('Success', 'Attendance marked successfully');
+      if (selectedId) return navigation.goBack();
       setFormData({
         ...formData,
         beneficiaryId: '',
         status: 'present',
       });
     } catch (error) {
-      Alert.alert('Error', 'Failed to mark attendance');
+      Alert.alert('Error', error.response?.data?.message || 'Failed to mark attendance');
     } finally {
       setLoading(false);
     }
@@ -54,6 +56,7 @@ const AttendanceScreen = ({ navigation }) => {
             <Text style={styles.label}>Beneficiary ID</Text>
             <TextInput
               style={styles.input}
+              editable={!selectedId}
               value={formData.beneficiaryId}
               onChangeText={(text) => setFormData({ ...formData, beneficiaryId: text })}
               placeholder="Enter beneficiary ID"

@@ -17,26 +17,33 @@ const LOCAL_KNOWLEDGE_CONTEXT = `General PoshanAI reference context:
 Use this as guidance, not as a diagnosis or a replacement for an individual health assessment.`;
 
 class ChatbotService {
-  static async getDatasetContext() {
+  static async getDatasetContext(user = null) {
     try {
       const NutritionRecord = require('../models/NutritionRecord');
       const HealthRecord = require('../models/HealthRecord');
+      const { getScopedBeneficiaryIds } = require('../middleware/auth');
       const publicKnowledge = JSON.stringify(NUTRITION_KNOWLEDGE);
-      if (NutritionRecord.db.readyState !== 1) return `${LOCAL_KNOWLEDGE_CONTEXT}\nPublic nutrition knowledge:\n${publicKnowledge}`;
+      if (!user || NutritionRecord.db.readyState !== 1) return `${LOCAL_KNOWLEDGE_CONTEXT}\nPublic nutrition knowledge:\n${publicKnowledge}`;
 
+      // Scope records strictly to the authenticated user's authorized beneficiaries.
+      const scopedIds = await getScopedBeneficiaryIds(user);
+      if (Array.isArray(scopedIds) && !scopedIds.length) {
+        return `${LOCAL_KNOWLEDGE_CONTEXT}\nPublic nutrition knowledge:\n${publicKnowledge}`;
+      }
+      const filter = scopedIds ? { beneficiary_id: { $in: scopedIds } } : {};
       const [nutritionRecords, healthRecords] = await Promise.all([
-        NutritionRecord.find().sort({ date: -1 }).limit(12).lean().exec(),
-        HealthRecord.find().sort({ date: -1 }).limit(12).lean().exec(),
+        NutritionRecord.find(filter).sort({ date: -1 }).limit(12).lean().exec(),
+        HealthRecord.find(filter).sort({ date: -1 }).limit(12).lean().exec(),
       ]);
       const records = [
-        ...nutritionRecords.map(({ beneficiary_id, nutrition_status, meals, recommendations, date }) => ({
-          type: 'nutrition', beneficiary_id, nutrition_status, meals, recommendations, date,
+        ...nutritionRecords.map(({ nutrition_status, meals, recommendations, date }) => ({
+          type: 'nutrition', nutrition_status, meals, recommendations, date,
         })),
-        ...healthRecords.map(({ beneficiary_id, height, weight, health_status, date }) => ({
-          type: 'health', beneficiary_id, height, weight, health_status, date,
+        ...healthRecords.map(({ height, weight, health_status, who_classification, date }) => ({
+          type: 'health', height, weight, health_status, who_classification, date,
         })),
       ];
-      return `${LOCAL_KNOWLEDGE_CONTEXT}\nPublic nutrition knowledge:\n${publicKnowledge}\nRecent project records (use only when relevant; do not reveal beneficiary IDs):\n${JSON.stringify(records)}`;
+      return `${LOCAL_KNOWLEDGE_CONTEXT}\nPublic nutrition knowledge:\n${publicKnowledge}\nAnonymised recent records in your authorized scope:\n${JSON.stringify(records)}`;
     } catch (error) {
       console.warn('Could not load chatbot dataset context:', error.message);
       return `${LOCAL_KNOWLEDGE_CONTEXT}\nPublic nutrition knowledge:\n${JSON.stringify(NUTRITION_KNOWLEDGE)}`;
@@ -257,7 +264,7 @@ Monitoring and referral
     const languageInstruction = selectedLanguage === 'ml-IN'
       ? 'LANGUAGE RULE: The user wrote Malayalam or selected Malayalam. Reply entirely in simple, natural Malayalam script. Use the public nutrition knowledge supplied below, but adapt it to the exact question. Do not reply in English, do not transliterate Malayalam, do not invent quantities or medical thresholds, and do not include hidden reasoning.'
       : 'LANGUAGE RULE: Reply entirely in natural English. Do not include Malayalam or another language.';
-    const datasetContext = await this.getDatasetContext();
+    const datasetContext = await this.getDatasetContext(user);
     const messages = [
       { role: 'system', content: `${ASSISTANT_INSTRUCTIONS}\n${languageInstruction}\nPreferred response language: ${selectedLanguage}.\n\n${datasetContext}` },
       ...this.sanitizeHistory(history),
@@ -273,7 +280,6 @@ Monitoring and referral
           model,
           messages,
           stream: false,
-          think: true,
           options: { num_predict: 2048, temperature: 0.35 },
         }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { API } from '../services/api';
 
-const HealthScreen = ({ navigation }) => {
+const HealthScreen = ({ navigation, route }) => {
+  const selectedId = route.params?.beneficiaryId;
   const [formData, setFormData] = useState({
-    beneficiaryId: '',
+    beneficiaryId: selectedId || '',
     height: '',
     weight: '',
     date: new Date().toISOString().split('T')[0],
@@ -29,6 +30,7 @@ const HealthScreen = ({ navigation }) => {
     try {
       await API.health.create(formData);
       Alert.alert('Success', 'Health record saved successfully');
+      if (selectedId) return navigation.goBack();
       setFormData({
         ...formData,
         beneficiaryId: '',
@@ -36,7 +38,7 @@ const HealthScreen = ({ navigation }) => {
         weight: '',
       });
     } catch (error) {
-      Alert.alert('Error', 'Failed to save health record');
+      Alert.alert('Error', error.response?.data?.message || 'Failed to save health record');
     } finally {
       setLoading(false);
     }
@@ -56,6 +58,7 @@ const HealthScreen = ({ navigation }) => {
             <Text style={styles.label}>Beneficiary ID</Text>
             <TextInput
               style={styles.input}
+              editable={!selectedId}
               value={formData.beneficiaryId}
               onChangeText={(text) => setFormData({ ...formData, beneficiaryId: text })}
               placeholder="Enter beneficiary ID"

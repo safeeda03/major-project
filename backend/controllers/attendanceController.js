@@ -15,10 +15,12 @@ exports.getDailyAttendance = async (req, res) => {
     const date = parseAttendanceDate(req.params.date);
     if (!date) return res.status(400).json({ message: 'Date must be a valid YYYY-MM-DD date.' });
     if (req.user.role === 'worker' && !req.user.centreId) return res.status(403).json({ message: 'Your account is not assigned to a centre.' });
-    const [children, records] = await Promise.all([
-      Beneficiary.find({ beneficiary_type: 'child', ...(req.user.role === 'worker' ? { anganwadi_id: req.user.centreId } : req.user.role === 'parent' ? { beneficiary_id: req.user.beneficiaryId } : {}) }).sort({ name: 1 }).lean(),
-      Attendance.find({ date: getDayRange(date) }).lean()
-    ]);
+    const childFilter = { beneficiary_type: 'child', ...(req.user.role === 'worker' ? { anganwadi_id: req.user.centreId } : req.user.role === 'parent' ? { beneficiary_id: req.user.beneficiaryId } : {}) };
+    const children = await Beneficiary.find(childFilter).sort({ name: 1 }).lean();
+    const scopedIds = children.map((child) => child.beneficiary_id);
+    const records = scopedIds.length
+      ? await Attendance.find({ beneficiary_id: { $in: scopedIds }, date: getDayRange(date) }).lean()
+      : [];
     const byBeneficiary = new Map(records.map((record) => [record.beneficiary_id, record]));
     res.json(children.map((child) => ({
       ...child,
@@ -123,10 +125,14 @@ exports.updateAttendance = async (req, res) => {
     const child = current && await Beneficiary.findOne({ beneficiary_id: current.beneficiary_id });
     if (!current) return res.status(404).json({ message: 'Attendance record not found' });
     if (req.user.role !== 'worker' || !canAccessBeneficiary(req.user, child)) return res.status(403).json({ message: 'This attendance record is outside your centre.' });
+    if (beneficiary_id && beneficiary_id !== current.beneficiary_id) {
+      const targetChild = await Beneficiary.findOne({ beneficiary_id });
+      if (!canAccessBeneficiary(req.user, targetChild)) return res.status(403).json({ message: 'Target child does not belong to your centre.' });
+    }
 
     const attendance = await Attendance.findByIdAndUpdate(
       req.params.id,
-      { beneficiary_id, date, status },
+      { beneficiary_id: beneficiary_id || current.beneficiary_id, date: date || current.date, status: status || current.status },
       { new: true, runValidators: true }
     );
 
@@ -177,9 +183,10 @@ exports.getAttendanceByBeneficiary = async (req, res) => {
 // Get attendance by date
 exports.getAttendanceByDate = async (req, res) => {
   try {
-    const { date } = req.params;
+    const parsed = parseAttendanceDate(req.params.date);
+    if (!parsed) return res.status(400).json({ message: 'Date must be a valid YYYY-MM-DD date.' });
     const ids = await getScopedBeneficiaryIds(req.user);
-    const attendance = await Attendance.find({ date: new Date(date), ...(ids ? { beneficiary_id: { $in: ids } } : {}) });
+    const attendance = await Attendance.find({ date: getDayRange(parsed), ...(ids ? { beneficiary_id: { $in: ids } } : {}) });
     res.json(attendance);
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });

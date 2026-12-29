@@ -15,7 +15,19 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(cors());
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow non-browser clients (mobile app, curl, server-to-server) with no Origin header.
+    if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+}));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -83,6 +95,8 @@ app.use('/api/health', require('./routes/healthRoutes'));
 app.use('/api/nutrition', require('./routes/nutritionRoutes'));
 app.use('/api/vaccination', require('./routes/vaccinationRoutes'));
 app.use('/api/attendance', require('./routes/attendanceRoutes'));
+app.use('/api/maternal', require('./routes/maternalRoutes'));
+app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/reports', require('./routes/reportRoutes'));
 
 // OCR Routes
@@ -186,10 +200,11 @@ app.post('/api/ocr/process', authenticate, upload.single('document'), async (req
 });
 
 app.post('/api/ocr/:id/retry', authenticate, async (req, res) => {
+  let document;
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid OCR document ID.' });
     const OcrDocument = require('./models/OcrDocument');
-    const document = await OcrDocument.findById(req.params.id);
+    document = await OcrDocument.findById(req.params.id);
     if (!document) return res.status(404).json({ message: 'OCR document not found.' });
     if (!canAccessOcrDocument(req.user, document)) return res.status(403).json({ message: 'You cannot retry this OCR document.' });
     if (!fs.existsSync(document.storage_path)) return res.status(404).json({ message: 'The original document is no longer available. Upload it again.' });
@@ -197,6 +212,11 @@ app.post('/api/ocr/:id/retry', authenticate, async (req, res) => {
     await document.save();
     res.json(await processStoredOcrDocument(document, req.user));
   } catch (error) {
+    if (document) {
+      document.processing_status = 'failed';
+      document.analysis = { ...(document.analysis || {}), error: 'OCR retry failed. Upload a clearer document and try again.' };
+      await document.save().catch(() => {});
+    }
     res.status(error.statusCode || 422).json({ message: error.message || 'OCR processing failed. Upload a clearer document and try again.' });
   }
 });

@@ -4,6 +4,29 @@ import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../services/api';
 
+function PasswordInput({ name, ...props }) {
+  const [visible, setVisible] = useState(false);
+  const action = visible ? 'Hide' : 'Show';
+  return (
+    <>
+      <input {...props} id={name} name={name} type={visible ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="password-toggle"
+        aria-label={action + (name === 'password' ? ' password' : ' password confirmation')}
+        onClick={() => setVisible(current => !current)}
+      >
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+          {visible && <path d="M3 3L21 21" />}
+        </svg>
+      </button>
+    </>
+  );
+}
+
 const Login = () => {
   const [formData, setFormData] = useState({
     identifier: '',
@@ -90,22 +113,34 @@ const Login = () => {
               </>}
             </div>
             <div className="form-group">
-              <label>Password</label>
+              <label htmlFor="password">Password</label>
               <div className="login-input-wrap">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2ZM10 7a2 2 0 1 1 4 0v2h-4Zm7 13H7v-9h10Zm-5-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" /></svg>
-                <input
-                  type="password"
+                <PasswordInput key={mode}
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
                   placeholder="Enter your password"
-                  autoComplete="current-password"
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   minLength={mode === 'register' ? 8 : undefined}
                   required
                 />
               </div>
             </div>
-            {mode === 'register' && <div className="form-group"><label>Confirm Password</label><input type="password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} autoComplete="new-password" required /></div>}
+            {mode === 'register' && (
+              <div className="form-group">
+                <label htmlFor="confirmPassword">Confirm Password</label>
+                <div className="login-input-wrap">
+                  <PasswordInput
+                    name="confirmPassword"
+                    value={formData.confirmPassword}
+                    onChange={handleChange}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+              </div>
+            )}
             <button type="submit" className="login-btn" disabled={loading}>
               {loading ? (mode === 'login' ? 'Logging in...' : 'Creating account...') : mode === 'login' ? 'Login' : 'Create Account'}
             </button>

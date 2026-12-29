@@ -1,0 +1,180 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { assessGrowth, calculateAgeMonths } = require('../services/whoGrowthService');
+const AIService = require('../services/aiService');
+const { evaluateMaternalRisk } = require('../controllers/maternalController');
+const ChatbotService = require('../services/chatbotService');
+
+const monthsAgoDob = (months, ref = new Date('2026-12-28T00:00:00.000Z')) => {
+  return new Date(ref.getTime() - months * 30.4375 * 86400000).toISOString().slice(0, 10);
+};
+
+test('WHO LMS returns near-zero Z-scores at published 24-month boy median', () => {
+  const ref = new Date('2026-12-28T00:00:00.000Z');
+  const result = assessGrowth({
+    height: 87.1,
+    weight: 12.15,
+    dob: monthsAgoDob(24, ref),
+    gender: 'male',
+    beneficiary_type: 'child',
+    referenceDate: ref,
+  });
+
+  assert.equal(result.standard_used, 'who_lms_0_60m');
+  assert.ok(Math.abs(result.z_scores.waz) <= 0.1, `Expected WAZ near 0, got ${result.z_scores.waz}`);
+  assert.ok(Math.abs(result.z_scores.haz) <= 0.1, `Expected HAZ near 0, got ${result.z_scores.haz}`);
+  assert.ok(Math.abs(result.z_scores.baz) <= 0.1, `Expected BAZ near 0, got ${result.z_scores.baz}`);
+  // Critically, BMI ~16 for a healthy 2-year-old must be NORMAL under WHO (not adult "underweight").
+  assert.equal(result.health_status, 'normal');
+});
+
+test('WHO LMS returns near-zero Z-scores at published 36-month girl median', () => {
+  const ref = new Date('2026-12-28T00:00:00.000Z');
+  const result = assessGrowth({
+    height: 95.05,
+    weight: 13.85,
+    dob: monthsAgoDob(36, ref),
+    gender: 'female',
+    beneficiary_type: 'child',
+    referenceDate: ref,
+  });
+
+  assert.equal(result.standard_used, 'who_lms_0_60m');
+  assert.ok(Math.abs(result.z_scores.waz) <= 0.1);
+  assert.ok(Math.abs(result.z_scores.haz) <= 0.1);
+  assert.equal(result.health_status, 'normal');
+});
+
+test('WHO LMS detects severe wasting and stunting correctly', () => {
+  const ref = new Date('2026-12-28T00:00:00.000Z');
+  const wasted = assessGrowth({
+    height: 96.0,
+    weight: 10.2,
+    dob: monthsAgoDob(36, ref),
+    gender: 'male',
+    beneficiary_type: 'child',
+    referenceDate: ref,
+  });
+  assert.equal(wasted.health_status, 'wasted');
+  assert.ok(wasted.z_scores.baz < -3);
+  assert.ok(wasted.growth_flags.includes('severe_wasting'));
+
+  const stunted = assessGrowth({
+    height: 82.0,
+    weight: 11.2,
+    dob: monthsAgoDob(36, ref),
+    gender: 'male',
+    beneficiary_type: 'child',
+    referenceDate: ref,
+  });
+  assert.ok(stunted.z_scores.haz < -3);
+  assert.ok(stunted.growth_flags.includes('severe_stunting'));
+});
+
+test('WHO LMS detects overweight for child', () => {
+  const ref = new Date('2026-12-28T00:00:00.000Z');
+  const result = assessGrowth({
+    height: 96.0,
+    weight: 18.0,
+    dob: monthsAgoDob(36, ref),
+    gender: 'male',
+    beneficiary_type: 'child',
+    referenceDate: ref,
+  });
+  assert.ok(result.z_scores.baz > 2);
+  assert.equal(result.health_status, 'overweight');
+});
+
+test('Uses adult BMI reference for pregnant women and older beneficiaries', () => {
+  const ref = new Date('2026-12-28T00:00:00.000Z');
+  const pregnant = assessGrowth({
+    height: 158,
+    weight: 56,
+    dob: '1998-05-10',
+    gender: 'female',
+    beneficiary_type: 'pregnant_woman',
+    referenceDate: ref,
+  });
+  assert.equal(pregnant.standard_used, 'adult_bmi');
+  assert.equal(pregnant.health_status, 'normal');
+  assert.equal(pregnant.z_scores.waz, null);
+});
+
+test('Rejects non-positive height or weight', () => {
+  assert.throws(() => assessGrowth({ height: 0, weight: 12, dob: '2024-01-01', gender: 'male' }), /positive/);
+  assert.throws(() => assessGrowth({ height: 85, weight: -3, dob: '2024-01-01', gender: 'male' }), /positive/);
+});
+
+test('AI risk evaluation combines WHO growth, trend faltering, vaccines, and attendance', () => {
+  const ref = new Date();
+  const beneficiary = {
+    beneficiary_id: 'BEN001',
+    name: 'Test Child',
+    dob: monthsAgoDob(24, ref),
+    gender: 'male',
+    beneficiary_type: 'child',
+  };
+  const prevDate = new Date(ref); prevDate.setDate(prevDate.getDate() - 30);
+  const pastDue = new Date(ref); pastDue.setDate(pastDue.getDate() - 10);
+  const evaluation = AIService.evaluateBeneficiaryRecords({
+    beneficiary,
+    healthRecords: [
+      { height: 86.5, weight: 9.2, date: ref.toISOString() },
+      { height: 86.0, weight: 10.2, date: prevDate.toISOString() },
+    ],
+    nutritionRecords: [{ nutrition_status: 'underweight', date: ref.toISOString() }],
+    vaccinations: [{ vaccine: 'MMR', completed: false, next_due_date: pastDue.toISOString() }],
+    attendanceRecords: [
+      { date: ref.toISOString(), status: 'absent' },
+      { date: prevDate.toISOString(), status: 'absent' },
+    ],
+  });
+
+  assert.ok(evaluation.riskScore >= 70, `Expected critical risk score >= 70, got ${evaluation.riskScore}`);
+  assert.equal(evaluation.riskLevel, 'critical');
+  assert.equal(evaluation.overdueVaccinationCount, 1);
+  assert.equal(evaluation.attendanceRate, 0);
+  assert.ok(evaluation.factors.some((f) => /faltering/i.test(f)));
+  assert.ok(evaluation.recommendations.length > 0);
+});
+
+test('Maternal risk evaluator flags anaemia, hypertension, and danger signs', () => {
+  const normal = evaluateMaternalRisk({
+    stage: 'pregnant',
+    hemoglobin: 12.1,
+    blood_pressure_systolic: 118,
+    blood_pressure_diastolic: 76,
+    weight: 56,
+  });
+  assert.equal(normal.risk_level, 'low');
+
+  const mildAnaemia = evaluateMaternalRisk({
+    stage: 'pregnant',
+    hemoglobin: 10.5,
+    blood_pressure_systolic: 120,
+    blood_pressure_diastolic: 78,
+  });
+  assert.equal(mildAnaemia.risk_level, 'moderate');
+
+  const highRisk = evaluateMaternalRisk({
+    stage: 'pregnant',
+    hemoglobin: 6.8,
+    blood_pressure_systolic: 150,
+    blood_pressure_diastolic: 96,
+    complications: 'Severe headache and swelling',
+  });
+  assert.equal(highRisk.risk_level, 'high');
+  assert.ok(highRisk.risk_factors.length >= 3);
+});
+
+test('Chatbot dataset context does not query or leak records when unauthenticated', async () => {
+  const context = await ChatbotService.getDatasetContext(null);
+  assert.ok(context.includes('Public nutrition knowledge'));
+  assert.ok(!context.includes('beneficiary_id'));
+});
+
+test('calculateAgeMonths handles future or invalid dates safely', () => {
+  assert.equal(calculateAgeMonths('invalid-date'), null);
+  assert.equal(calculateAgeMonths('2099-01-01', new Date('2026-12-28')), 0);
+});

@@ -3,18 +3,52 @@ const mongoose = require('mongoose');
 const healthRecordSchema = new mongoose.Schema({
   beneficiary_id: {
     type: String,
-    required: true
+    required: true,
+    index: true
   },
   height: {
     type: Number,
-    required: true
+    required: true,
+    min: 20,
+    max: 250
   },
   weight: {
     type: Number,
-    required: true
+    required: true,
+    min: 0.5,
+    max: 250
   },
   bmi: {
     type: Number
+  },
+  age_months: {
+    type: Number
+  },
+  standard_used: {
+    type: String,
+    enum: ['who_lms_0_60m', 'adult_bmi'],
+    default: 'adult_bmi'
+  },
+  z_scores: {
+    waz: { type: Number, default: null },
+    haz: { type: Number, default: null },
+    baz: { type: Number, default: null }
+  },
+  who_classification: {
+    type: String,
+    default: ''
+  },
+  growth_flags: [{ type: String }],
+  risk_level: {
+    type: String,
+    enum: ['low', 'moderate', 'high', 'critical'],
+    default: 'low'
+  },
+  risk_score: {
+    type: Number,
+    min: 0,
+    max: 100,
+    default: 0
   },
   health_status: {
     type: String,
@@ -30,5 +64,7 @@ const healthRecordSchema = new mongoose.Schema({
     default: Date.now
   }
 });
+
+healthRecordSchema.index({ beneficiary_id: 1, date: -1 });
 
 module.exports = mongoose.model('HealthRecord', healthRecordSchema);

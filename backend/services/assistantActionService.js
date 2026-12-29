@@ -182,7 +182,7 @@ class AssistantActionService {
       if (query.entity === 'vaccination') payload.vaccine = extractValue(query.source, /\b(?:vaccine|vaccination)\s+(?:is\s+)?([a-z0-9 -]+)/i);
       const missing = query.entity === 'health' ? [!payload.weight && 'weight', !payload.height && 'height'].filter(Boolean) : query.entity === 'nutrition' ? [!payload.nutrition_status && 'nutrition status'].filter(Boolean) : query.entity === 'vaccination' ? [!payload.vaccine && 'vaccine name'].filter(Boolean) : [];
       if (missing.length) return { response: `I can prepare the ${entityLabels[query.entity]} record, but I still need ${missing.join(' and ')}.`, action: 'clarify' };
-      return { response: ml ? '다음 정보를 저장할까요?' : `I extracted this ${entityLabels[query.entity]} record. Would you like me to save it?`, action: 'confirm', draft: { ...query, recordId: null, payload }, preview: { child: query.beneficiary.name, type: entityLabels[query.entity], date: query.dates.label, status: payload.status, weight: payload.weight, height: payload.height, vaccine: payload.vaccine, nutrition_status: payload.nutrition_status } };
+      return { response: ml ? 'താഴെ പറയുന്ന വിവരങ്ങൾ സേവ് ചെയ്യട്ടെ?' : `I extracted this ${entityLabels[query.entity]} record. Would you like me to save it?`, action: 'confirm', draft: { ...query, recordId: null, payload }, preview: { child: query.beneficiary.name, type: entityLabels[query.entity], date: query.dates.label, status: payload.status, weight: payload.weight, height: payload.height, vaccine: payload.vaccine, nutrition_status: payload.nutrition_status } };
     }
     if (!existing.length) return { response: `No ${entityLabels[query.entity]} record was found for ${query.beneficiary.name} in ${query.dates.label}.`, action: 'not_found' };
     const record = existing[0];
@@ -204,7 +204,15 @@ class AssistantActionService {
       return { response: query.beneficiary ? `${query.beneficiary.name}'s profile was found.` : `${profiles.length} beneficiary profiles were found in your authorized scope.`, action: 'result', records: profiles };
     }
     if (ACTIVITY_ENTITIES.has(query.entity)) {
-      const activityFilter = { ...(user.role === 'worker' ? { centre_id: user.centreId } : {}), ...(query.beneficiary ? { beneficiary_id: query.beneficiary.beneficiary_id } : {}), ...(query.activityType ? { activity_type: query.activityType } : {}), date: range(query.dates.start, query.dates.end) };
+      if (user.role === 'parent') {
+        if (!user.beneficiaryId) return { response: 'No activity records are available for your account.', action: 'not_found', records: [] };
+      }
+      const activityFilter = {
+        ...(user.role === 'worker' ? { centre_id: user.centreId } : {}),
+        ...(user.role === 'parent' ? { beneficiary_id: user.beneficiaryId } : query.beneficiary ? { beneficiary_id: query.beneficiary.beneficiary_id } : {}),
+        ...(query.activityType ? { activity_type: query.activityType } : {}),
+        date: range(query.dates.start, query.dates.end),
+      };
       const records = await ActivityRecord.find(activityFilter).sort({ date: -1 }).limit(200).lean();
       if (!records.length) return { response: `No ${entityLabels[query.entity]} records were found in ${query.dates.label}.`, action: 'not_found', records: [] };
       return { response: `${entityLabels[query.entity]} records found: ${records.length} in ${query.dates.label}.`, action: 'result', records };
@@ -274,7 +282,12 @@ class AssistantActionService {
       category = 'children without vaccination records';
       result = children.filter((child) => !vaccinatedSet.has(child.beneficiary_id)).map((child) => ({ beneficiary_id: child.beneficiary_id, name: child.name, indicator: 'No vaccination record found' }));
     } else if (has(text, ['missed follow-up', 'missed follow up', 'pending follow-up', 'pending follow up'])) {
-      const pending = await ActivityRecord.find({ ...(user.role === 'worker' ? { centre_id: user.centreId } : {}), follow_up_required: true, follow_up_status: { $nin: ['completed', 'closed'] } }).sort({ date: -1 }).lean();
+      const pending = await ActivityRecord.find({
+        ...(user.role === 'worker' ? { centre_id: user.centreId } : {}),
+        ...(user.role === 'parent' ? { beneficiary_id: user.beneficiaryId || '__none__' } : {}),
+        follow_up_required: true,
+        follow_up_status: { $nin: ['completed', 'closed'] },
+      }).sort({ date: -1 }).lean();
       category = 'pending follow-ups';
       result = pending.map((record) => ({ ...record, beneficiary_name: names.get(record.beneficiary_id) || record.beneficiary_id }));
     } else {
@@ -284,9 +297,9 @@ class AssistantActionService {
       category = 'children with recorded growth or nutrition indicators requiring review';
       result = [...latest.entries()].filter(([, record]) => record.health_status && record.health_status !== 'normal' || record.nutrition_status && !['normal', 'healthy'].includes(record.nutrition_status)).map(([beneficiary_id, record]) => ({ beneficiary_id, name: names.get(beneficiary_id), indicator: record.health_status || record.nutrition_status, date: record.date }));
     }
-    if (!result.length) return { response: ml ? 'സേവ് ചെയ്ത രേഖകളിൽ നിന്ന് നഷ്ടപ്പെട്ട കുത്തിവയ്പ്പ് രേഖകളുള്ള കുട്ടികളെ കണ്ടെത്താനായില്ല.' : `No ${category} were identified from the saved records.`, action: 'result', records: [], calculated: true };
+    if (!result.length) return { response: ml ? `സേവ് ചെയ്ത രേഖകളിൽ നിന്ന് "${category}" കണ്ടെത്താനായില്ല.` : `No ${category} were identified from the saved records.`, action: 'result', records: [], calculated: true };
     const matchedNames = result.map((item) => item.name || item.beneficiary_name || item.beneficiary_id).join(', ');
-    return { response: ml ? `കുത്തിവയ്പ്പ് രേഖകൾ അപൂർണ്ണമായ കുട്ടികൾ: ${result.length}\n${matchedNames}\nഇത് ഡാറ്റാബേസ് രേഖകളെ അടിസ്ഥാനമാക്കിയുള്ള സൂചന മാത്രമാണ്; ആരോഗ്യപ്രവർത്തകനുമായി പരിശോധിക്കുക.` : `${category}: ${result.length}. These are database-based indicators, not diagnoses. Please review them with the responsible worker or health professional.`, action: 'result', records: result, calculated: true };
+    return { response: ml ? `കണ്ടെത്തിയ കുട്ടികൾ (${result.length}):\n${matchedNames}\nഇത് ഡാറ്റാബേസ് രേഖകളെ അടിസ്ഥാനമാക്കിയുള്ള സൂചന മാത്രമാണ്; ആരോഗ്യപ്രവർത്തകനുമായി പരിശോധിക്കുക.` : `${category}: ${result.length}. These are database-based indicators, not diagnoses. Please review them with the responsible worker or health professional.`, action: 'result', records: result, calculated: true };
   }
 
   static async confirm(draft, user) {

@@ -154,12 +154,47 @@ export const API = {
     },
   },
 
+  // Maternal Health
+  maternal: {
+    getAll: async () => {
+      const response = await api.get('/maternal');
+      return response.data;
+    },
+    getByBeneficiary: async (beneficiaryId) => {
+      const response = await api.get(`/maternal/beneficiary/${beneficiaryId}`);
+      return response.data;
+    },
+    create: async (data) => {
+      const response = await api.post('/maternal', data);
+      return response.data;
+    },
+  },
+
+  // AI Risk Assessment
+  ai: {
+    assess: async (data) => {
+      const response = await api.post('/ai/assess', data);
+      return response.data;
+    },
+    getRisk: async (beneficiaryId) => {
+      const response = await api.get(`/ai/risk/${beneficiaryId}`);
+      return response.data;
+    },
+    getSummary: async () => {
+      const response = await api.get('/ai/summary');
+      return response.data;
+    },
+  },
+
   // OCR
   ocr: {
     processDocument: async (file) => {
       const formData = new FormData();
       formData.append('document', file);
-      const response = await api.post('/ocr/process', formData);
+      const response = await api.post('/ocr/process', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 90000,
+      });
       return response.data;
     },
   },
@@ -168,6 +203,10 @@ export const API = {
   chatbot: {
     sendMessage: async (message, history = []) => {
       const response = await api.post('/chatbot/message', { message, history });
+      return response.data;
+    },
+    confirmAction: async (draft) => {
+      const response = await api.post('/chatbot/confirm', { draft });
       return response.data;
     },
   },
