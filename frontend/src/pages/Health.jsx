@@ -4,6 +4,14 @@ import Sidebar from '../components/Sidebar';
 import { aiAPI, beneficiaryAPI, healthAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
+function formatPosition(record) {
+  const automatic = !record.position || record.position === 'auto';
+  const position = automatic ? record.resolved_position : record.position;
+  const label = { lying: 'Lying length', standing: 'Standing height' }[position];
+  return label ? label + (automatic ? ' (Auto)' : ' (Manual)') : '—';
+}
+
+
 const formatZ = (value) => (value === null || value === undefined ? '—' : value > 0 ? `+${value}` : String(value));
 
 const Health = () => {
@@ -82,7 +90,7 @@ const Health = () => {
   }, [isParent, selectedChildId]);
 
   const sortedRecords = useMemo(() => [...records].sort((a, b) => new Date(b.date) - new Date(a.date)), [records]);
-  const nameById = useMemo(() => Object.fromEntries(beneficiaries.map((b) => [b.beneficiary_id, b.name])), [beneficiaries]);
+  const beneficiaryById = useMemo(() => Object.fromEntries(beneficiaries.map((b) => [b.beneficiary_id, b])), [beneficiaries]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -150,6 +158,7 @@ const Health = () => {
                     <thead>
                       <tr>
                         <th>Date</th>
+                        <th>Measurement position</th>
                         <th>Height</th>
                         <th>Weight</th>
                         <th>BMI</th>
@@ -164,6 +173,7 @@ const Health = () => {
                       {sortedRecords.length ? sortedRecords.map((record) => (
                         <tr key={record._id}>
                           <td>{record.date ? new Date(record.date).toLocaleDateString() : '—'}</td>
+                          <td>{formatPosition(record)}</td>
                           <td>{record.height} cm</td>
                           <td>{record.weight} kg</td>
                           <td>{record.bmi ?? '—'}</td>
@@ -173,7 +183,7 @@ const Health = () => {
                           <td>{record.who_classification || '—'}</td>
                           <td>{record.health_status || '—'}</td>
                         </tr>
-                      )) : <tr><td colSpan="9">No health records have been added for this child.</td></tr>}
+                      )) : <tr><td colSpan="10">No health records have been added for this child.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -203,9 +213,9 @@ const Health = () => {
                       <option value="standing">Standing height</option>
                     </select>
                   </div>
-                  <div className="form-group"><label>Length or height (cm)</label><small>Use lying length through day 730, then standing height.</small><input type="number" step="0.1" min="20" max="250" name="height" value={formData.height} onChange={handleChange} required /></div>
+                  <div className="form-group"><label>Length or height (cm)</label><input type="number" step="0.1" min="20" max="250" name="height" value={formData.height} onChange={handleChange} required /></div>
                   <div className="form-group"><label>Weight (kg)</label><input type="number" step="0.1" min="0.5" max="250" name="weight" value={formData.weight} onChange={handleChange} required /></div>
-                  <div className="form-group"><label>Date</label><input type="date" name="date" value={formData.date} onChange={handleChange} required /></div>
+                  <div className="form-group"><label htmlFor="health-dob">DOB</label><input id="health-dob" type="date" value={beneficiaryById[formData.beneficiary_id]?.dob?.slice(0, 10) || ''} readOnly /></div>
                   <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <button type="button" className="secondary-btn" onClick={handlePreviewWHO} disabled={previewLoading || loading}>
                       {previewLoading ? 'Calculating...' : 'Preview WHO Z-Scores & Rule-based Risk'}
@@ -244,8 +254,9 @@ const Health = () => {
                   <table className="records-table">
                     <thead>
                       <tr>
-                        <th>Date</th>
+                        <th>DOB</th>
                         <th>Beneficiary</th>
+                        <th>Measurement position</th>
                         <th>Height</th>
                         <th>Weight</th>
                         <th>BMI</th>
@@ -259,8 +270,9 @@ const Health = () => {
                     <tbody>
                       {sortedRecords.length ? sortedRecords.slice(0, 50).map((record) => (
                         <tr key={record._id}>
-                          <td>{record.date ? new Date(record.date).toLocaleDateString() : '—'}</td>
-                          <td>{nameById[record.beneficiary_id] ? `${nameById[record.beneficiary_id]} (${record.beneficiary_id})` : record.beneficiary_id}</td>
+                          <td>{beneficiaryById[record.beneficiary_id]?.dob ? new Date(beneficiaryById[record.beneficiary_id].dob).toLocaleDateString(undefined, { timeZone: 'UTC' }) : '—'}</td>
+                          <td>{beneficiaryById[record.beneficiary_id]?.name ? `${beneficiaryById[record.beneficiary_id]?.name} (${record.beneficiary_id})` : record.beneficiary_id}</td>
+                          <td>{formatPosition(record)}</td>
                           <td>{record.height} cm</td>
                           <td>{record.weight} kg</td>
                           <td>{record.bmi ?? '—'}</td>
@@ -270,7 +282,7 @@ const Health = () => {
                           <td>{record.who_classification || record.health_status || '—'}</td>
                           <td>{record.risk_level ? `${record.risk_level} (${record.risk_score ?? 0})` : '—'}</td>
                         </tr>
-                      )) : <tr><td colSpan="10">No health records yet.</td></tr>}
+                      )) : <tr><td colSpan="11">No health records yet.</td></tr>}
                     </tbody>
                   </table>
                 </div>

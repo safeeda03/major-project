@@ -263,7 +263,7 @@ const seedData = async () => {
       {
         beneficiary_id: 'BEN005',
         date: today,
-        status: 'half-day'
+        status: 'present'
       }
     ]);
 

@@ -35,7 +35,7 @@ async function answer(message, user) {
     const dates = stats.schedule.slice(0, 5).map(d => d.beneficiaryId + ' / ' + d.vaccine + ' / ' + d.due);
     return ['Recorded vaccine follow-ups: ' + stats.overdue + ' overdue, ' + due + ' due today, ' + stats.upcoming + ' upcoming.', ...dates].join('\n');
   }
-  if (key === 'attendance') return 'Marked present today (' + stats.today + '): ' + stats.todayAttendance + '. Half days are counted separately.';
+  if (key === 'attendance') return 'Marked present today (' + stats.today + '): ' + stats.todayAttendance + '.';
   if (key === 'screening') return 'Rule-based screening flagged ' + stats.healthAlerts + ' high or critical profiles. These flags are for review only and do not establish a diagnosis.';
   return 'Registered profiles within your access: ' + stats.totalBeneficiaries + '.';
 }

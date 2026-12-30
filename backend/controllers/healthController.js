@@ -62,7 +62,7 @@ async function refreshGrowth(records) {
     const row = record.toObject();
     try {
       const { assessment, ...values } = await calculateHealthAssessment(row.height, row.weight, lookup.get(row.beneficiary_id), row.date, row.position);
-      return { ...row, ...values };
+      return { ...row, ...values, resolved_position: assessment.position };
     } catch (error) {
       if (error.statusCode !== 400) throw error;
       return { ...row, z_scores: {}, growth_flags: [], standard_used: 'unavailable', health_status: 'unassessed',

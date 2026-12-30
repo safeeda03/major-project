@@ -92,11 +92,12 @@ test('worker demo from login to child and maternal assessments', async t => {
   assert.equal((await request('ai/dashboard')).overdue, 0);
   await request(dosePath + '/undo-complete', {}, 'PATCH');
   assert.equal((await request('ai/dashboard')).overdue, 1);
-  const attendance = [{ beneficiary_id, status: 'half-day' }];
+  await request('attendance/daily', { date, attendance: [{ beneficiary_id, status: 'half-day' }] }, 'PUT', 400);
+  const attendance = [{ beneficiary_id, status: 'present' }];
   await request('attendance/daily', { date, attendance }, 'PUT');
   await request('attendance/daily', { date, attendance }, 'PUT');
   assert.equal((await request('attendance')).length, 1);
-  assert.equal((await request('attendance/daily/' + date))[0].attendance.status, 'half-day');
+  assert.equal((await request('attendance/daily/' + date))[0].attendance.status, 'present');
   const worker = await User.findOne({ phone }).lean();
   const reply = await require('../services/chatbotService').processMessage('Which vaccinations are overdue?', [], 'en-IN', worker);
   assert.equal(reply.provider, 'local-retrieval');

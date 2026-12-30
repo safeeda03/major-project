@@ -42,7 +42,7 @@ exports.saveDailyAttendance = async (req, res) => {
     if (!Array.isArray(rows)) return res.status(400).json({ message: 'Attendance must be a list.' });
 
     const childIds = [...new Set(rows.map((row) => row?.beneficiary_id))];
-    if (childIds.length !== rows.length || rows.some((row) => !row?.beneficiary_id || !['present', 'absent', 'half-day'].includes(row.status) || !reasons.includes(row.absence_reason || ''))) {
+    if (childIds.length !== rows.length || rows.some((row) => !row?.beneficiary_id || !['present', 'absent'].includes(row.status) || !reasons.includes(row.absence_reason || ''))) {
       return res.status(400).json({ message: 'Each child needs a valid, unique attendance status and absence reason.' });
     }
     if (req.user.role !== 'worker' || !req.user.centreId) return res.status(403).json({ message: 'Only an assigned Anganwadi worker can save attendance.' });
@@ -101,7 +101,7 @@ exports.createAttendance = async (req, res) => {
   try {
     const { beneficiary_id, date, status } = req.body;
     const parsedDate = parseAttendanceDate(date);
-    if (date > require('../services/recordValidation').today() || !beneficiary_id || !parsedDate || Number.isNaN(parsedDate.getTime()) || !['present', 'absent', 'half-day'].includes(status)) {
+    if (date > require('../services/recordValidation').today() || !beneficiary_id || !parsedDate || Number.isNaN(parsedDate.getTime()) || !['present', 'absent'].includes(status)) {
       return res.status(400).json({ message: 'A registered beneficiary, valid date, and valid attendance status are required.' });
     }
     const child = await Beneficiary.findOne({ beneficiary_id, beneficiary_type: { $in: ['child', null] } });
@@ -124,7 +124,7 @@ exports.updateAttendance = async (req, res) => {
   try {
     const { beneficiary_id, date, status } = req.body;
     if ((date !== undefined && (!parseAttendanceDate(date) || date > require('../services/recordValidation').today())) ||
-        (status !== undefined && !['present','absent','half-day'].includes(status))) {
+        (status !== undefined && !['present','absent'].includes(status))) {
       return res.status(400).json({ message: 'Check the attendance date and status.' });
     }
     const current = await Attendance.findById(req.params.id);

@@ -99,7 +99,8 @@ class AssistantActionService {
     }
     const weight = extractValue(source, /(\d+(?:\.\d+)?)\s*(?:kg|kilo|kilos|\u0d15\u0d3f\u0d32\u0d4b)/i);
     const height = extractValue(source, /(\d+(?:\.\d+)?)\s*(?:cm|centimet(?:er|re)|\u0d38\u0d46\u0d2e\u0d3f)/i);
-    const status = has(source.toLowerCase(), ['absent', '\u0d35\u0d28\u0d4d\u0d28\u0d3f\u0d32\u0d4d\u0d32']) ? 'absent' : (has(source.toLowerCase(), ['half-day']) ? 'half-day' : 'present');
+    if (entity === 'attendance' && ['create', 'update'].includes(operation) && /half[- ]?day/i.test(source)) return { operation: 'help', entity, source, matches, dates };
+    const status = has(source.toLowerCase(), ['absent', '\u0d35\u0d28\u0d4d\u0d28\u0d3f\u0d32\u0d4d\u0d32']) ? 'absent' : 'present';
     const risk = has(String(message).toLowerCase(), ['need attention', 'at risk', 'risk', 'missing growth', 'growth monitoring', 'incomplete vaccination', 'missing vaccination', 'missed follow-up', 'missing information', 'records are missing', 'നഷ്ടപ്പെട്ട കുത്തിവയ്പ്പ്', 'കുത്തിവയ്പ്പ് നഷ്ടപ്പെട്ട', 'മുടങ്ങിയ കുത്തിവയ്പ്പ്', 'കുത്തിവയ്പ്പ് മുടങ്ങിയ', 'എടുക്കാത്ത കുത്തിവയ്പ്പ്', 'കുത്തിവയ്പ്പ് എടുക്കാത്ത']);
     const isReport = has(String(message).toLowerCase(), ['report', 'summary', 'monthly', 'റിപ്പോർട്ട്', 'റിപ്പോർട്ട', 'സംഗ്രഹം', '\u0d2e\u0d3e\u0d38']);
     const beneficiaryName = extractValue(source, /(?:child|beneficiary|student)\s+(?:named\s+)?([a-z][a-z -]{1,40})/i);
@@ -121,6 +122,7 @@ class AssistantActionService {
     if (has(lowerMessage, ['how do i', 'where can i', 'how can i', 'what does this alert mean'])) return this.applicationHelp(lowerMessage);
     if (!detectOperation(message) && !dataQuestion && !malayalamDataQuestion) return null;
     const query = await this.buildQuery(message, user, history);
+    if (query.operation === 'help' && query.entity === 'attendance') return { response: 'Please choose Present or Absent for attendance.', action: 'help' };
     if (!query.entity && query.operation !== 'report' && !query.risk) return null;
     const ml = language === 'ml-IN' || isMalayalam(message);
     if (query.ambiguous) return { response: ml ? 'ഒരേ പേരുള്ള ഒന്നിലധികം ഗുണഭോക്താക്കളെ കണ്ടെത്തി. ദയവായി beneficiary ID നൽകുക.' : `I found ${query.matches.length} beneficiaries with that name. Please provide the beneficiary ID so I do not choose the wrong child.`, action: 'clarify', candidates: query.matches };

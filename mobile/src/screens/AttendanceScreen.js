@@ -88,7 +88,7 @@ const AttendanceScreen = ({ navigation, route }) => {
           <View style={styles.inputContainer}>
             <Text style={styles.label}>Status</Text>
             <View style={styles.statusContainer}>
-              {['present', 'absent', 'half-day'].map((status) => (
+              {['present', 'absent'].map((status) => (
                 <TouchableOpacity
                   key={status}
                   style={[
@@ -128,7 +128,7 @@ const AttendanceScreen = ({ navigation, route }) => {
             <View key={item._id} style={{ paddingVertical: 12 }}>
               <Text>{item.name} / {item.beneficiary_id} / {item.attendance?.status || 'Unmarked'}</Text>
               <View style={{ flexDirection: 'row' }}>
-                {['present', 'absent', 'half-day'].map(status => (
+                {['present', 'absent'].map(status => (
                   <TouchableOpacity key={status} disabled={loading} onPress={() => quickMark(item.beneficiary_id, status)}>
                     <Text style={{ padding: 10, color: '#165C55' }}>{status}</Text>
                   </TouchableOpacity>

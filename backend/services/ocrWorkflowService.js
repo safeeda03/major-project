@@ -285,7 +285,7 @@ class OcrWorkflowService {
     }
     if (selected.includes('attendance')) {
       const status = clean(fields.attendanceStatus?.value).toLowerCase();
-      if (!['present', 'absent', 'half-day'].includes(status) || !date) { const error = new Error('Attendance saving requires a valid status and date.'); error.statusCode = 400; throw error; }
+      if (!['present', 'absent'].includes(status) || !date) { const error = new Error('Attendance saving requires a valid status and date.'); error.statusCode = 400; throw error; }
       const record = await Attendance.findOneAndUpdate({ beneficiary_id: beneficiaryId, date }, { $set: { beneficiary_id: beneficiaryId, date, status } }, { new: true, upsert: true, runValidators: true });
       saved.push({ module: 'attendance', id: String(record._id) });
     }

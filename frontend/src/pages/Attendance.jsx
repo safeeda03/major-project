@@ -88,12 +88,13 @@ const Attendance = () => {
 
   const saveAttendance = async (event) => {
     event.preventDefault();
-    if (!children.some(child => child.status)) return setError('Mark attendance for at least one child.');
+    const marked = children.filter(child => ['present', 'absent'].includes(child.status));
+    if (!marked.length) return setError('Mark attendance for at least one child.');
     setSaving(true);
     setError('');
     setMessage('');
     try {
-      const result = await attendanceAPI.saveDaily(date, children.filter(child => child.status).map(({ beneficiary_id, status, attendance }) => ({ beneficiary_id, status, absence_reason: attendance?.absence_reason || '' })));
+      const result = await attendanceAPI.saveDaily(date, marked.map(({ beneficiary_id, status, attendance }) => ({ beneficiary_id, status, absence_reason: attendance?.absence_reason || '' })));
       setMessage(result.message || 'Attendance saved successfully.');
     } catch (err) {
       setError(err.message || 'Could not save attendance.');
@@ -129,7 +130,6 @@ const Attendance = () => {
               <div><span>Total Children</span><strong>{children.length}</strong></div>
               <div><span>Present</span><strong className="attendance-present-count">{presentCount}</strong></div>
               <div><span>Absent</span><strong className="attendance-absent-count">{absentCount}</strong></div>
-              <div><span>Half days</span><strong>{halfDays}</strong></div>
               <div><span>Unmarked</span><strong>{children.length - presentCount - absentCount - halfDays}</strong></div>
               <div><span>Attendance</span><strong>{children.length ? `${(((presentCount + halfDays * 0.5) / children.length) * 100).toFixed(1)}%` : '0.0%'}</strong></div>
             </section>
@@ -146,9 +146,9 @@ const Attendance = () => {
                   <tbody>{filteredChildren.length ? filteredChildren.map((child) => <tr key={child.beneficiary_id}>
                     <td data-label="Child">{child.name}</td><td data-label="Beneficiary ID">{child.beneficiary_id}</td><td data-label="Age">{getAge(child.dob, date)}</td>
                     <td data-label="Attendance status"><div className="attendance-toggle" role="group" aria-label={`Attendance for ${child.name}`}>
+                      {child.status === 'half-day' && <small>Previously recorded as half day</small>}
                       <button type="button" className={child.status === 'present' ? 'selected present' : ''} aria-pressed={child.status === 'present'} onClick={() => setChildAttendance(child.beneficiary_id, 'present')}>Present</button>
                       <button type="button" className={child.status === 'absent' ? 'selected absent' : ''} aria-pressed={child.status === 'absent'} onClick={() => setChildAttendance(child.beneficiary_id, 'absent')}>Absent</button>
-                      <button type="button" className={child.status === 'half-day' ? 'selected present' : ''} aria-pressed={child.status === 'half-day'} onClick={() => setChildAttendance(child.beneficiary_id, 'half-day')}>Half day</button>
                     </div></td>
                   </tr>) : <tr><td colSpan="4">No children match your search.</td></tr>}</tbody>
                 </table></div>
