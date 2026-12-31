@@ -4,6 +4,8 @@
   "description": "PoshanAI Backend - Node.js/Express API",
   "main": "server.js",
   "scripts": {
+    "study:growth": "node scripts/growthStudy.js",
+    "train:growth": "node scripts/trainGrowthForecast.js",
     "db:check": "node scripts/checkDatabase.js",
     "demo": "node scripts/evaluation.js",
     "start": "node server.js",
@@ -11,7 +13,7 @@
     "seed": "node seed.js",
     "migrate:auth": "node migrate-auth.js",
     "test:core": "node --test tests/core.integration.js",
-    "test": "node --test tests/milestone50.test.js tests/ocrWorkflow.test.js"
+    "test": "node --test tests/milestone50.test.js tests/ocrWorkflow.test.js tests/growthStudy.test.js tests/centreLocation.test.js"
   },
   "keywords": [
     "poshanai",

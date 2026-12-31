@@ -1,0 +1,160 @@
+{
+  "version": 3,
+  "source": "https://raw.githubusercontent.com/byuidatascience/data4childhealth/master/data-raw/childhealth_maled/childhealth_maled.csv",
+  "sha256": "6ada7056247970fe6d0760cff44f3d39a0e3d3ea1aa3505aaebf40af67fbaffe",
+  "counts": {
+    "training": {
+      "total": 920,
+      "cases": 37
+    },
+    "validation": {
+      "total": 233,
+      "cases": 8
+    },
+    "test": {
+      "total": 154,
+      "cases": 10
+    }
+  },
+  "weights": [
+    -3.0577953561770483,
+    -0.3901535761127959,
+    -0.4696508248038117,
+    -0.0952130401633053,
+    -0.5122265530885345,
+    0.4514073031308605,
+    -0.13773319719345564
+  ],
+  "threshold": 0.16,
+  "metrics": {
+    "tp": 3,
+    "tn": 133,
+    "fp": 11,
+    "fn": 7,
+    "accuracy": 0.8831168831168831,
+    "precision": 0.21428571428571427,
+    "recall": 0.3,
+    "f1": 0.25
+  },
+  "sensitive": {
+    "threshold": 0.08689219973125606,
+    "metrics": {
+      "tp": 10,
+      "tn": 68,
+      "fp": 76,
+      "fn": 0,
+      "accuracy": 0.5064935064935064,
+      "precision": 0.11627906976744186,
+      "recall": 1,
+      "f1": 0.20833333333333334
+    }
+  },
+  "single": {
+    "weights": [
+      -3.076355573074966,
+      -0.3917090271591798,
+      -0.4544239676068297,
+      -0.10457250425759479,
+      -0.4827965293926799
+    ],
+    "threshold": 0.11,
+    "metrics": {
+      "tp": 9,
+      "tn": 94,
+      "fp": 50,
+      "fn": 1,
+      "accuracy": 0.6688311688311688,
+      "precision": 0.15254237288135594,
+      "recall": 0.9,
+      "f1": 0.2608695652173913
+    },
+    "sensitive": {
+      "threshold": 0.08009940385823755,
+      "metrics": {
+        "tp": 10,
+        "tn": 61,
+        "fp": 83,
+        "fn": 0,
+        "accuracy": 0.461038961038961,
+        "precision": 0.10752688172043011,
+        "recall": 1,
+        "f1": 0.1941747572815534
+      }
+    }
+  },
+  "baseline": {
+    "tp": 0,
+    "tn": 144,
+    "fp": 0,
+    "fn": 10,
+    "accuracy": 0.935064935064935,
+    "precision": null,
+    "recall": 0,
+    "f1": 0
+  },
+  "countries": [
+    {
+      "country": "Bangladesh",
+      "total": 173,
+      "cases": 17,
+      "found": 10,
+      "falseAlarms": 12,
+      "sensitiveFound": 15,
+      "sensitiveFalseAlarms": 44
+    },
+    {
+      "country": "Brazil",
+      "total": 183,
+      "cases": 1,
+      "found": 1,
+      "falseAlarms": 3,
+      "sensitiveFound": 1,
+      "sensitiveFalseAlarms": 13
+    },
+    {
+      "country": "India",
+      "total": 154,
+      "cases": 10,
+      "found": 3,
+      "falseAlarms": 11,
+      "sensitiveFound": 10,
+      "sensitiveFalseAlarms": 76
+    },
+    {
+      "country": "Nepal",
+      "total": 210,
+      "cases": 8,
+      "found": 1,
+      "falseAlarms": 6,
+      "sensitiveFound": 7,
+      "sensitiveFalseAlarms": 56
+    },
+    {
+      "country": "Peru",
+      "total": 210,
+      "cases": 5,
+      "found": 0,
+      "falseAlarms": 4,
+      "sensitiveFound": 4,
+      "sensitiveFalseAlarms": 19
+    },
+    {
+      "country": "South Africa",
+      "total": 196,
+      "cases": 3,
+      "found": 3,
+      "falseAlarms": 10,
+      "sensitiveFound": 3,
+      "sensitiveFalseAlarms": 21
+    },
+    {
+      "country": "Tanzania",
+      "total": 181,
+      "cases": 11,
+      "found": 1,
+      "falseAlarms": 11,
+      "sensitiveFound": 1,
+      "sensitiveFalseAlarms": 11
+    }
+  ]
+}

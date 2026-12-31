@@ -39,15 +39,16 @@ The demo binds the API to loopback, generates a new signing secret at each start
 ## Walkthrough
 
 1. Sign in as worker. Show the dashboard, attendance and vaccine follow-ups. Click Beneficiaries. Search for BEN001 and open the profile. Add a synthetic child using a birth date about two years ago. Try an invalid date, correct it, save, edit the name and check the saved profile. Note the assigned BEN identifier.
-2. Open Health and select this new child. Enter synthetic measurements such as 87 cm and 12 kg with the correct measurement position. Preview and save. Explain WAZ, HAZ and BAZ using the [reference notes](backend/data/who/README.md). The app reads each old measurement using its own date. One measurement per beneficiary and day is retained by the health workflow.
+2. Open Health and select this new child. Enter synthetic measurements such as 87 cm and 12 kg with the correct measurement position. Select Check growth and save. Explain WAZ, HAZ and BAZ using the [reference notes](backend/data/who/README.md). The app reads each old measurement using its own date. One measurement per beneficiary and day is retained by the health workflow.
 3. Open Nutrition. Enter the BEN identifier, selected nutrition status and a synthetic meal. Verify the saved entry in beneficiary details. The manual nutrition record and calculated growth indicators are separate.
 4. Open Maternal Health. Select BEN003. Save a dated checkup, review the rule-based factors, edit the record and verify the next visit. Use synthetic examples only. No clinical accuracy has been established.
 5. Open Vaccination. Inspect upcoming and overdue entries, mark a follow-up complete and reopen it. The due date is entered by the worker. The app does not prescribe a vaccine calendar.
 6. Open Attendance. Select the date, mark present, absent or half day and save. Reload and confirm the status. Unmarked children are excluded from the write. A half day contributes half a unit to attendance rate.
 7. Open AI Assistant. Ask “Which vaccinations are overdue?”, “Explain WAZ HAZ and BAZ”, “How many children are present today?” or “Show high risk profiles”. The final query returns a count. Local TF-IDF retrieval selects a supported intent and the database supplies scoped counts. Existing action handling and offline fallback cover other requests. No paid service or model download is needed. This is a limited retrieval assistant. The normal app retains optional Ollama integration.
-8. Return to the dashboard. Review risk factors and recorded values. No suitable labelled training dataset was found. The combined risk score is a heuristic priority ranking. It has no validated probability or accuracy percentage. Single-measurement screening and the multi-record assessment use different inputs and weights.
+8. Return to the dashboard. Review risk factors and recorded values. The separate model demonstration studies new underweight only. The combined risk score is a heuristic priority ranking. It has no validated probability or accuracy percentage. The growth check and the profile share the same growth rules. The profile also considers changes between visits, attendance, vaccination and independent nutrition records. Open Who needs follow-up? to see children who still need a growth check. The [research tool](backend/GROWTH_STUDY.md) is separate from the live screening results.
 9. Sign out and enter as parent, then supervisor. Check the linked child's data and the centre totals. Return as worker to delete only your newly created synthetic profile. Deletion removes dependent records and unlinks any parent.
-10. Stop demo terminals with Ctrl+C when finished.
+10. On the supervisor dashboard, open **Demo only** to compare two fictional growth examples. Review missed cases and false alarms. The [MAL-ED study](backend/GROWTH_STUDY.md) is separate from live screening.
+11. Stop demo terminals with Ctrl+C when finished.
 
 ## Initial audit and completion checklist
 

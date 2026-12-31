@@ -13,6 +13,10 @@ exports.login = async (req, res) => {
     const loginIdentifier = String(identifier || email || phone || '').trim();
     if (!loginIdentifier || !password) return res.status(400).json({ message: 'Email or phone number and password are required.' });
 
+    if (User.db.readyState !== 1) {
+      return res.status(503).json({ message: 'Login is temporarily unavailable. The server is disconnected from the database. Please try again shortly.' });
+    }
+
     // Find user by phone number or email address.
     const user = await User.findOne({
       $or: [
@@ -53,7 +57,7 @@ exports.login = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ message: 'Server error' });
   }
 };
 

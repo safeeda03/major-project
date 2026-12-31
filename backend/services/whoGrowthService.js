@@ -2,21 +2,42 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function loadTable(name) {
-  const file = path.join(__dirname, '../data/who', name + 'anthro.txt');
+function loadTable(name, first = 0, last = 1826, scale = 1) {
+  const count = (last - first) * scale + 1;
+  const file = path.join(__dirname, '../data/who', name + '.txt');
   const rows = fs.readFileSync(file, 'utf8').trim().split(/\r?\n/).slice(1);
-  if (rows.length !== 3654) throw Error('Incomplete WHO table: ' + name);
+  if (rows.length !== 2 * count) throw Error('Incomplete WHO table: ' + name);
   return rows.map((row, i) => {
     const [sex, day, L, M, S] = row.split('\t').map(Number);
-    if (sex !== 1 + Math.floor(i / 1827) || day !== i % 1827 ||
+    if (sex !== 1 + Math.floor(i / count) || day !== first + (i % count) / scale ||
         !Number.isFinite(L) || !(M > 0 && S > 0)) throw Error('Invalid WHO row: ' + row);
     return { L, M, S };
   });
 }
 
-const weightTable = loadTable('wei');
-const lengthTable = loadTable('len');
-const bmiTable = loadTable('bmi');
+const weightTable = loadTable('weianthro');
+const lengthTable = loadTable('lenanthro');
+const bmiTable = loadTable('bmianthro');
+
+const wfl = loadTable('wflanthro', 45, 110, 10);
+const wfh = loadTable('wfhanthro', 65, 120, 10);
+const olderHeight = loadTable('hfawho2007', 60, 229);
+const olderBMI = loadTable('bfawho2007', 60, 229);
+const olderWeight = loadTable('wfawho2007', 60, 121);
+
+// Interpolate the LMS coefficients, as in WHO AnthroPlus.
+function lookup(table, female, offset) {
+  const count = table.length / 2;
+  if (offset < 0 || offset > count - 1) return null;
+  const i = Math.floor(offset) + (female ? count : 0);
+  const fraction = offset % 1;
+  if (!fraction) return table[i];
+  const result = {};
+  for (const key of ['L','M','S']) {
+    result[key] = table[i][key] + fraction * (table[i+1][key] - table[i][key]);
+  }
+  return result;
+}
 
 function ageDays(dob, ref) {
   if (!dob || !ref) return null;
@@ -53,7 +74,8 @@ function computeZScore(value, lms) {
     if (sd23neg > 0) z = -3 + (value - sd3neg) / sd23neg;
   }
 
-  return Number(z.toFixed(2));
+  // Remove floating-point noise at exact cutoffs before comparing scores.
+  return Number(z.toPrecision(13));
 }
 
 function calculateAgeMonths(dob, referenceDate = new Date()) {
@@ -111,11 +133,11 @@ function assessGrowth({ height, weight, dob, gender, position = 'auto', benefici
   const days = ageDays(dob, referenceDate);
   const ageMonths = days === null ? null : Number((days / 30.4375).toFixed(2));
   const sex = String(gender || '').toLowerCase();
-  if (beneficiary_type !== 'child' || days === null || days > 1826 || !['male','female'].includes(sex)) {
+  if (beneficiary_type !== 'child' || days === null || days / 30.4375 >= 229 || !['male','female'].includes(sex)) {
     return {
-      bmi, age_months: ageMonths, standard_used: 'unavailable',
-      z_scores: { waz: null, haz: null, baz: null },
-      classifications: { waz: null, haz: null, baz: null },
+      bmi, age_days: days, age_months: ageMonths, standard_used: 'unavailable',
+      z_scores: { waz: null, haz: null, baz: null, whz: null },
+      classifications: { waz: null, haz: null, baz: null, whz: null },
       health_status: 'unassessed', who_classification: 'Outside WHO child reference or missing age/sex',
       growth_flags: [],
     };
@@ -126,72 +148,64 @@ function assessGrowth({ height, weight, dob, gender, position = 'auto', benefici
   const expected = days < 731 ? 'lying' : 'standing';
   const correction = position === 'auto' || position === expected ? 0 : expected === 'lying' ? 0.7 : -0.7;
   const length = h + correction;
-  const index = days + (sex === 'female' ? 1827 : 0);
-  const waz = computeZScore(w, weightTable[index]);
-  const haz = computeZScore(length, lengthTable[index]);
-  const baz = computeZScore(w / ((length / 100) ** 2), bmiTable[index]);
-
-  const wazClass = classifySingleZ(waz, 'waz');
-  const hazClass = classifySingleZ(haz, 'haz');
-  const bazClass = classifySingleZ(baz, 'baz');
-
+  const female = sex === 'female';
+  const older = days > 1826;
+  const months = days / 30.4375;
+  const index = days + (female ? 1827 : 0);
+  const waz = computeZScore(w, older ? (months < 121 ? lookup(olderWeight, female, months - 60) : null) : weightTable[index]);
+  const haz = computeZScore(length, older ? lookup(olderHeight, female, months - 60) : lengthTable[index]);
+  const baz = computeZScore(w / ((length / 100) ** 2), older ? lookup(olderBMI, female, months - 60) : bmiTable[index]);
+  const lying = expected === 'lying';
+  const whz = older ? null : computeZScore(w, lookup(lying ? wfl : wfh, female,
+    Math.round(length * 10) - (lying ? 450 : 650)));
+  const indicator = older ? 'BAZ' : lying ? 'WLZ' : 'WHZ';
+  const relative = older ? baz : whz;
+  const rawScores = { waz, haz, baz, whz };
+  const z_scores = Object.fromEntries(Object.entries(rawScores).map(([key, score]) =>
+    [key, score == null ? null : Number(score.toFixed(2))]));
+  const warnings = [];
+  for (const [key, score] of Object.entries(rawScores)) {
+    const limit = key === 'haz' ? 6 : 5;
+    if (score != null && (score > limit || score < (key === 'waz' ? -6 : -limit))) {
+      warnings.push(key.toUpperCase() + ' is extreme. Recheck age, sex, weight and length or height.');
+    }
+  }
   const growth_flags = [];
-  if (baz < -3) growth_flags.push('severe_wasting');
-  else if (baz < -2) growth_flags.push('wasting');
-  if (haz < -3) growth_flags.push('severe_stunting');
-  else if (haz < -2) growth_flags.push('stunting');
-  if (waz < -3) growth_flags.push('severe_underweight');
-  else if (waz < -2) growth_flags.push('underweight');
-  if (baz > 3) growth_flags.push('obesity');
-  else if (baz > 2) growth_flags.push('overweight');
-  else if (baz > 1) growth_flags.push('risk_of_overweight');
-
-  // Map to the application's primary health_status enum by clinical priority:
-  // acute wasting > severe/moderate stunting > underweight > overweight > normal.
-  let health_status = 'normal';
-  if (baz < -2) health_status = 'wasted';
-  else if (haz < -2) health_status = 'stunted';
-  else if (waz < -2) health_status = 'underweight';
-  else if (baz > 2) health_status = 'overweight';
-
-  const labelMap = {
-    severely_wasted: 'Severely Wasted (BAZ < -3)',
-    wasted: 'Wasted (BAZ < -2)',
-    severely_stunted: 'Severely Stunted (HAZ < -3)',
-    stunted: 'Stunted (HAZ < -2)',
-    severely_underweight: 'Severely Underweight (WAZ < -3)',
-    underweight: 'Underweight (WAZ < -2)',
-    obese: 'Obese (BAZ > +3)',
-    overweight: 'Overweight (BAZ > +2)',
-    risk_of_overweight: 'Risk of Overweight (BAZ > +1)',
-    normal: 'Normal Growth (WHO 2006)',
-  };
-
-  const primaryKey = [
-    baz < -3 && 'severely_wasted',
-    haz < -3 && 'severely_stunted',
-    waz < -3 && 'severely_underweight',
-    baz < -2 && 'wasted',
-    haz < -2 && 'stunted',
-    waz < -2 && 'underweight',
-    baz > 3 && 'obese',
-    baz > 2 && 'overweight',
-    baz > 1 && 'risk_of_overweight',
-    'normal',
-  ].find(Boolean);
-
+  const findings = [];
+  function flag(code, status, label) {
+    growth_flags.push(code);
+    findings.push({ status, label });
+  }
+  if (relative != null && relative < -2) {
+    const severe = relative < -3;
+    flag((severe ? 'severe_' : '') + (older ? 'thinness' : 'wasting'), older ? 'thin' : 'wasted',
+      (severe ? 'Severe ' : '') + (older ? 'Thinness' : 'Wasting') + ' (' + indicator + ')');
+  }
+  if (haz < -2) flag(haz < -3 ? 'severe_stunting' : 'stunting', 'stunted',
+    haz < -3 ? 'Severely Stunted (HAZ < -3)' : 'Stunted (HAZ < -2)');
+  if (waz != null && waz < -2) flag(waz < -3 ? 'severe_underweight' : 'underweight', 'underweight',
+    waz < -3 ? 'Severely Underweight (WAZ < -3)' : 'Underweight (WAZ < -2)');
+  if (relative > (older ? 2 : 3)) flag('obesity', 'obese', 'Obesity (' + indicator + ')');
+  else if (relative > (older ? 1 : 2)) flag('overweight', 'overweight', 'Overweight (' + indicator + ')');
+  else if (relative > 1) flag('risk_of_overweight', 'at_risk', 'Risk of overweight (' + indicator + ')');
+  const requires_review = warnings.length > 0;
+  if (!older && whz == null) warnings.push(indicator + ' unavailable outside ' + (lying ? '45-110' : '65-120') + ' cm.');
+  const health_status = requires_review ? 'unassessed' : findings[0]?.status || (warnings.length ? 'unassessed' : 'normal');
+  const labels = findings.map(item => item.label);
+  if (!labels.length && !warnings.length) labels.push(older ? 'Normal Growth (WHO 2007)' : 'Normal Growth (WHO 2006)');
   return {
     bmi: calculateBMI(length, w),
     adjusted_height: Number(length.toFixed(2)),
     position: position === 'auto' ? expected : position,
-    age_days: days,
-    age_months: ageMonths,
-    standard_used: 'who_lms_0_60m',
-    z_scores: { waz, haz, baz },
-    classifications: { waz: wazClass, haz: hazClass, baz: bazClass },
-    health_status,
-    who_classification: labelMap[primaryKey],
-    growth_flags,
+    age_days: days, age_months: ageMonths,
+    standard_used: older ? 'who_2007' : 'who_lms_0_60m',
+    z_scores, indicator, warnings, requires_review,
+    classifications: {
+      waz: classifySingleZ(waz, 'waz'), haz: classifySingleZ(haz, 'haz'),
+      baz: older ? (baz < -3 ? 'severe_thinness' : baz < -2 ? 'thinness' : baz > 2 ? 'obese' : baz > 1 ? 'overweight' : 'normal') : baz < -3 ? 'very_low_bmi_for_age' : baz < -2 ? 'low_bmi_for_age' : classifySingleZ(baz, 'baz'),
+      whz: classifySingleZ(whz, 'baz'),
+    },
+    health_status, who_classification: [...labels, ...warnings].join(' / '), growth_flags,
   };
 }
 

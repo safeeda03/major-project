@@ -27,12 +27,13 @@ const healthRecordSchema = new mongoose.Schema({
   },
   standard_used: {
     type: String,
-    enum: ['who_lms_0_60m', 'adult_bmi', 'unavailable'],
+    enum: ['who_lms_0_60m', 'who_2007', 'adult_bmi', 'unavailable'],
     default: 'adult_bmi'
   },
   z_scores: {
     waz: { type: Number, default: null },
     haz: { type: Number, default: null },
+    whz: { type: Number, default: null },
     baz: { type: Number, default: null }
   },
   who_classification: {
@@ -53,7 +54,7 @@ const healthRecordSchema = new mongoose.Schema({
   },
   health_status: {
     type: String,
-    enum: ['normal', 'underweight', 'overweight', 'stunted', 'wasted', 'unassessed'],
+    enum: ['normal', 'underweight', 'overweight', 'stunted', 'thin', 'obese', 'at_risk', 'wasted', 'unassessed'],
     default: 'normal'
   },
   date: {

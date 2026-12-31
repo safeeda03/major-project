@@ -180,18 +180,18 @@ class AssistantActionService {
       const payload = { beneficiary_id: query.beneficiary.beneficiary_id, date: query.dates.start };
       if (query.entity === 'attendance') payload.status = query.status;
       if (query.entity === 'health') Object.assign(payload, { weight: query.weight, height: query.height });
-      if (query.entity === 'nutrition') payload.nutrition_status = has(query.source.toLowerCase(), ['underweight', 'overweight', 'stunted', 'wasted']) ? query.source.toLowerCase().match(/underweight|overweight|stunted|wasted/)[0] : undefined;
+
       if (query.entity === 'vaccination') payload.vaccine = extractValue(query.source, /\b(?:vaccine|vaccination)\s+(?:is\s+)?([a-z0-9 -]+)/i);
-      const missing = query.entity === 'health' ? [!payload.weight && 'weight', !payload.height && 'height'].filter(Boolean) : query.entity === 'nutrition' ? [!payload.nutrition_status && 'nutrition status'].filter(Boolean) : query.entity === 'vaccination' ? [!payload.vaccine && 'vaccine name'].filter(Boolean) : [];
+      const missing = query.entity === 'health' ? [!payload.weight && 'weight', !payload.height && 'height'].filter(Boolean) : query.entity === 'vaccination' ? [!payload.vaccine && 'vaccine name'].filter(Boolean) : [];
       if (missing.length) return { response: `I can prepare the ${entityLabels[query.entity]} record, but I still need ${missing.join(' and ')}.`, action: 'clarify' };
-      return { response: ml ? 'താഴെ പറയുന്ന വിവരങ്ങൾ സേവ് ചെയ്യട്ടെ?' : `I extracted this ${entityLabels[query.entity]} record. Would you like me to save it?`, action: 'confirm', draft: { ...query, recordId: null, payload }, preview: { child: query.beneficiary.name, type: entityLabels[query.entity], date: query.dates.label, status: payload.status, weight: payload.weight, height: payload.height, vaccine: payload.vaccine, nutrition_status: payload.nutrition_status } };
+      return { response: ml ? 'താഴെ പറയുന്ന വിവരങ്ങൾ സേവ് ചെയ്യട്ടെ?' : `I extracted this ${entityLabels[query.entity]} record. Would you like me to save it?`, action: 'confirm', draft: { ...query, recordId: null, payload }, preview: { child: query.beneficiary.name, type: entityLabels[query.entity], date: query.dates.label, status: payload.status, weight: payload.weight, height: payload.height, vaccine: payload.vaccine, nutrition_status: query.entity === 'nutrition' ? 'From latest measurement' : undefined } };
     }
     if (!existing.length) return { response: `No ${entityLabels[query.entity]} record was found for ${query.beneficiary.name} in ${query.dates.label}.`, action: 'not_found' };
     const record = existing[0];
     if (query.operation === 'delete') return { response: `I found 1 matching ${entityLabels[query.entity]} record for ${query.beneficiary.name} on ${iso(record.date)}. Do you want me to delete it?`, action: 'confirm', draft: { ...query, recordId: String(record._id), payload: null }, preview: this.formatRecord(record, new Map([[query.beneficiary.beneficiary_id, query.beneficiary.name]])) };
     const payload = { ...record, ...(query.entity === 'health' ? { ...(query.weight ? { weight: query.weight } : {}), ...(query.height ? { height: query.height } : {}) } : {}) };
     if (query.entity === 'attendance') payload.status = query.status;
-    if (query.entity === 'nutrition') payload.nutrition_status = extractValue(query.source, /\b(normal|underweight|overweight|stunted|wasted)\b/i) || payload.nutrition_status;
+
     return { response: `I found ${entityLabels[query.entity]} for ${query.beneficiary.name} on ${iso(record.date)}. Please confirm the change.`, action: 'confirm', draft: { ...query, recordId: String(record._id), payload }, preview: { before: this.formatRecord(record, new Map([[query.beneficiary.beneficiary_id, query.beneficiary.name]])), after: payload } };
   }
 
@@ -319,6 +319,15 @@ class AssistantActionService {
       return { response: `${entityLabels[draft.entity]} record deleted successfully.`, action: 'result' };
     }
     const payload = cleanPayload({ ...draft.payload, beneficiary_id: draft.beneficiary.beneficiary_id });
+    if (draft.entity === 'nutrition' && draft.operation === 'update') {
+      const meal = await Model.findOne({ _id: draft.recordId, beneficiary_id: draft.beneficiary.beneficiary_id });
+      if (!meal) throw new Error('Nutrition record no longer available.');
+      for (const field of ['date', 'meals', 'recommendations']) {
+        if (payload[field] !== undefined) meal[field] = payload[field];
+      }
+      await meal.save();
+      return { response: 'Saved meal details. Nutrition status comes from the linked assessment.', action: 'result', records: [meal] };
+    }
     if (draft.operation === 'update') {
       const updated = await Model.findOneAndUpdate({ _id: draft.recordId, beneficiary_id: draft.beneficiary.beneficiary_id }, payload, { new: true, runValidators: true }).lean();
       if (!updated) throw new Error('The record was changed or removed already. Please search again.');

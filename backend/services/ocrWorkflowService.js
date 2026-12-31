@@ -252,6 +252,7 @@ class OcrWorkflowService {
         beneficiary_type: beneficiary.beneficiary_type || 'child',
         referenceDate: date,
       });
+      if (growth.requires_review) throw Object.assign(new Error(growth.warnings.join(' ')), { statusCode: 400 });
       const record = await HealthRecord.create({
         beneficiary_id: beneficiaryId,
         height,
@@ -268,9 +269,7 @@ class OcrWorkflowService {
       saved.push({ module: 'health', id: String(record._id) });
     }
     if (selected.includes('nutrition')) {
-      const status = clean(fields.nutritionalStatus?.value).toLowerCase();
-      if (!['normal', 'underweight', 'overweight', 'stunted', 'wasted'].includes(status)) { const error = new Error('Nutrition status must be normal, underweight, overweight, stunted, or wasted.'); error.statusCode = 400; throw error; }
-      const record = await NutritionRecord.create({ beneficiary_id: beneficiaryId, nutrition_status: status, meals: clean(fields.healthObservations?.value) || undefined, date: date || new Date() });
+      const record = await NutritionRecord.create({ beneficiary_id: beneficiaryId, meals: clean(fields.healthObservations?.value) || undefined, date: date || new Date() });
       saved.push({ module: 'nutrition', id: String(record._id) });
     }
     if (selected.includes('vaccination')) {

@@ -382,6 +382,8 @@ app.post('/api/chatbot/voice', authenticate, voiceUpload.single('audio'), async 
 });
 
 // GIS Routes (to be implemented)
+app.post('/api/gis/locate', authenticate, require('./services/centreLocation'));
+
 app.get('/api/gis/centres', authenticate, async (req, res) => {
   try {
     const AnganwadiCentre = require('./models/AnganwadiCentre');
@@ -397,7 +399,16 @@ app.get('/api/gis/centres', authenticate, async (req, res) => {
   }
 });
 
-app.post('/api/gis/centres', authenticate, async (req, res) => {
+function validateCentrePin(req, res, next) {
+  const valid = (value, limit) => (typeof value === 'number' || (typeof value === 'string' && value.trim())) &&
+    Math.abs(Number(value)) <= limit;
+  if (!valid(req.body?.latitude, 90) || !valid(req.body?.longitude, 180)) {
+    return res.status(400).json({ message: 'Choose a valid centre location on the map.' });
+  }
+  next();
+}
+
+app.post('/api/gis/centres', authenticate, validateCentrePin, async (req, res) => {
   try {
     if (req.user?.role !== 'supervisor') return res.status(403).json({ message: 'Only supervisors can manage centres.' });
     if (mongoose.connection.readyState !== 1) {
@@ -426,7 +437,7 @@ app.post('/api/gis/centres', authenticate, async (req, res) => {
   }
 });
 
-app.put('/api/gis/centres/:id', authenticate, async (req, res) => {
+app.put('/api/gis/centres/:id', authenticate, validateCentrePin, async (req, res) => {
   try {
     if (req.user?.role !== 'supervisor') return res.status(403).json({ message: 'Only supervisors can manage centres.' });
     if (mongoose.connection.readyState !== 1) {
@@ -513,4 +524,8 @@ app.use((err, req, res, next) => {
 app.listen(PORT, process.env.POSHAN_DEMO === '1' ? '127.0.0.1' : undefined, () => {
   console.log(`PoshanAI Backend Server running on port ${PORT}`);
   console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+}).on('error', (error) => {
+  if (error.code !== 'EADDRINUSE') throw error;
+  console.error(`Port ${PORT} is already in use. Check http://localhost:${PORT}/api/health-check before starting another backend.`);
+  process.exit(1);
 });

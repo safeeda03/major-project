@@ -23,7 +23,7 @@ test('length, height and BMI medians, day 731 transition and table bounds', () =
   assert.equal(at(730, 87.8018).z_scores.haz, 0);
   assert.equal(at(731, 87.1303).z_scores.haz, 0);
   assert.equal(at(1826, 109.4189, 'female').z_scores.haz, 0);
-  assert.equal(at(1827, 109).health_status, 'unassessed');
+  assert.equal(at(1827, 109).standard_used, 'who_2007');
   assert.equal(at(-1, 50).z_scores.waz, null);
   assert.ok(at(0, 49.8842, 'male', 13.4069 * (49.8842 / 100) ** 2).z_scores.baz === 0);
 });
@@ -94,7 +94,7 @@ test('WHO LMS detects severe wasting and stunting correctly', () => {
     referenceDate: ref,
   });
   assert.equal(wasted.health_status, 'wasted');
-  assert.ok(wasted.z_scores.baz < -3);
+  assert.ok(wasted.z_scores.whz < -3);
   assert.ok(wasted.growth_flags.includes('severe_wasting'));
 
   const stunted = assessGrowth({
@@ -119,7 +119,7 @@ test('WHO LMS detects overweight for child', () => {
     beneficiary_type: 'child',
     referenceDate: ref,
   });
-  assert.ok(result.z_scores.baz > 2);
+  assert.ok(result.z_scores.whz > 2);
   assert.equal(result.health_status, 'overweight');
 });
 
@@ -172,7 +172,7 @@ test('AI risk evaluation combines WHO growth, trend faltering, vaccines, and att
   assert.equal(evaluation.riskLevel, 'critical');
   assert.equal(evaluation.overdueVaccinationCount, 1);
   assert.equal(evaluation.attendanceRate, 0);
-  assert.ok(evaluation.factors.some((f) => /faltering/i.test(f)));
+  assert.ok(evaluation.factors.some((f) => /weight fell/i.test(f)));
   assert.ok(evaluation.recommendations.length > 0);
 });
 
@@ -214,4 +214,69 @@ test('Chatbot dataset context does not query or leak records when unauthenticate
 test('calculateAgeMonths handles future or invalid dates safely', () => {
   assert.equal(calculateAgeMonths('invalid-date'), null);
   assert.equal(calculateAgeMonths('2099-01-01', new Date('2026-12-28')), 0);
+});
+
+function visit(days, height, weight, gender = 'female', position = 'auto') {
+  return assessGrowth({ height, weight, gender, position, dob: '2000-01-01',
+    referenceDate: new Date(Date.UTC(2000, 0, 1 + days)) });
+}
+
+test('weight-for-length and height match WHO medians and corrected position', () => {
+  assert.equal(visit(365,75,9.149).z_scores.whz, 0);
+  assert.equal(visit(365,74.3,9.149,'female','standing').z_scores.whz, 0);
+  assert.equal(visit(1095,96,14.3037,'male').z_scores.whz, 0);
+  assert.equal(visit(1095,96.7,14.3037,'male','lying').z_scores.whz, 0);
+  assert.equal(visit(365,75,9.149).indicator, 'WLZ');
+  assert.equal(visit(1095,96,14.3037).indicator, 'WHZ');
+});
+
+test('out-of-table measurements have no invented WHZ and extreme values need review', () => {
+  const result = visit(1825,121,22);
+  assert.equal(result.z_scores.whz, null);
+  assert.ok(Number.isFinite(result.z_scores.haz));
+  assert.ok(result.warnings.length);
+  assert.equal(visit(730,87,100).requires_review, true);
+  assert.equal(visit(730,87,100).health_status, 'unassessed');
+});
+
+test('display rounding does not hide stunting or severe stunting', () => {
+  const check = height => visit(1461, height, 13, 'female');
+  const borderline = check(94.1);
+  assert.equal(borderline.z_scores.haz, -2);
+  assert.equal(borderline.classifications.haz, 'stunted');
+  assert.ok(borderline.growth_flags.includes('stunting'));
+  const at = z => 102.7312 * (1 + 0.04193 * z);
+  assert.equal(check(at(-2)).classifications.haz, 'normal');
+  assert.equal(check(at(-3)).classifications.haz, 'stunted');
+  assert.ok(check(at(-3.001)).growth_flags.includes('severe_stunting'));
+});
+
+test('WHO 2007 interpolates a six-year-old reference and respects age bounds', () => {
+  const child = visit(2192,115.1244,15.2697 * 1.151244 ** 2);
+  assert.ok(Math.abs(child.z_scores.haz) < 0.01);
+  assert.ok(Math.abs(child.z_scores.baz) < 0.01);
+  assert.equal(child.z_scores.whz, null);
+  assert.equal(visit(2192,115,14).health_status, 'thin');
+  assert.equal(visit(4000,145,35).z_scores.waz, null);
+  assert.equal(visit(7000,165,58).standard_used, 'unavailable');
+});
+
+test('growth preview and profile agree and require usable measurements', async () => {
+  const beneficiary = { dob: '2024-01-01', gender: 'male', beneficiary_type: 'child' };
+  const evaluate = healthRecords => AIService.evaluateBeneficiaryRecords({ beneficiary, healthRecords });
+  for (const weight of [8, 9.5, 12]) {
+    const visit = { date: '2025-12-31', weight, height: 87 };
+    const preview = await AIService.classifyGrowth({ ...beneficiary, ...visit });
+    const profile = evaluate([visit]);
+    assert.equal(profile.riskLevel, preview.riskLevel);
+    assert.equal(profile.riskScore, preview.riskScore);
+    if (weight === 8) {
+      assert.equal(profile.riskScore, null);
+      assert.equal(profile.riskLevel, 'unassessed');
+    }
+  }
+  const pending = AIService.evaluateBeneficiaryRecords({ beneficiary, vaccinations: [{ completed: true }] });
+  assert.equal(pending.riskLevel, 'unassessed');
+  assert.equal(pending.riskScore, null);
+  assert.match(pending.factors[0], /height and weight/);
 });

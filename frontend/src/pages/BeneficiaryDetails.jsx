@@ -1,3 +1,4 @@
+import { GrowthResult, GrowthSummary, metrics } from '../components/GrowthResult';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
@@ -6,7 +7,7 @@ import { aiAPI, attendanceAPI, beneficiaryAPI, healthAPI, maternalAPI, nutrition
 import { useAuth } from '../context/AuthContext';
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '—');
-const formatZ = (value) => (value === null || value === undefined ? '—' : value > 0 ? `+${value}` : String(value));
+
 
 const BeneficiaryDetails = () => {
   const { id } = useParams();
@@ -122,32 +123,33 @@ const BeneficiaryDetails = () => {
             </div>
             {data.aiAssessment && (
               <div className="form-container records-container" style={{ borderLeft: `4px solid ${['critical', 'high'].includes(data.aiAssessment.riskLevel) ? '#c0392b' : data.aiAssessment.riskLevel === 'moderate' ? '#d68910' : '#165C55'}` }}>
-                <h3>Rule-based Malnutrition &amp; Health-Risk Assessment</h3>
+                <h3>Health check</h3>
                 <p>
-                  <strong>Risk Level:</strong>{' '}
+                  <strong>Current risk</strong>{' '}
                   <span className={`severity-badge alert-${data.aiAssessment.riskLevel === 'critical' ? 'high' : data.aiAssessment.riskLevel}`}>
-                    {data.aiAssessment.riskLevel.toUpperCase()}
+                    {data.aiAssessment.riskLevel === 'unassessed' ? 'More information needed' : data.aiAssessment.riskLevel.toUpperCase()}
                   </span>{' '}
-                  (Rule points: <strong>{data.aiAssessment.riskScore}/100</strong> | Data completeness: {Math.round(data.aiAssessment.dataCompleteness * 100)}% | Next check-up: {data.aiAssessment.nextAssessment || 'Not scheduled'})
+                  {data.aiAssessment.nextAssessment && <span> Next check-up {data.aiAssessment.nextAssessment}</span>}
                 </p>
+                {data.aiAssessment.beneficiary_type === 'child' && <p className="form-hint">
+                  This check uses growth, recent attendance, vaccination and nutrition records when available.
+                  The result can differ from the growth check alone.
+                </p>}
                 {data.aiAssessment.growth && (
-                  <p>
-                    <strong>WHO Classification:</strong> {data.aiAssessment.growth.who_classification} &nbsp;|&nbsp;
-                    <strong>WAZ:</strong> {formatZ(data.aiAssessment.growth.z_scores?.waz)} &nbsp;|&nbsp;
-                    <strong>HAZ:</strong> {formatZ(data.aiAssessment.growth.z_scores?.haz)} &nbsp;|&nbsp;
-                    <strong>BAZ:</strong> {formatZ(data.aiAssessment.growth.z_scores?.baz)}
+                  <div>
+                    <GrowthSummary record={data.aiAssessment.growth} expanded />
                     {data.aiAssessment.growth.trend && (
-                      <> &nbsp;|&nbsp; <strong>Weight Trend:</strong> {data.aiAssessment.growth.trend.weightDeltaKg >= 0 ? '+' : ''}{data.aiAssessment.growth.trend.weightDeltaKg} kg</>
+                      <> &nbsp;|&nbsp; <strong>Weight change since last visit</strong> {data.aiAssessment.growth.trend.weightDeltaKg >= 0 ? '+' : ''}{data.aiAssessment.growth.trend.weightDeltaKg} kg</>
                     )}
-                  </p>
+                  </div>
                 )}
                 {data.aiAssessment.factors?.length > 0 && (
                   <>
-                    <p><strong>Contributing Risk Factors:</strong></p>
+                    <p><strong>Why this result?</strong></p>
                     <ul className="recommendation-list">{data.aiAssessment.factors.map((f, i) => <li key={i}>{f}</li>)}</ul>
                   </>
                 )}
-                <p><strong>Recommended Actions:</strong></p>
+                {!!data.aiAssessment.recommendations?.length && <p><strong>What to do next</strong></p>}
                 <ul className="recommendation-list">{(data.aiAssessment.recommendations || []).map((r, i) => <li key={i}>{r}</li>)}</ul>
                 <p className="form-hint">{data.aiAssessment.disclaimer}</p>
               </div>
@@ -156,17 +158,13 @@ const BeneficiaryDetails = () => {
 
             <RecordTable
               title="Health & WHO Growth Records"
-              headers={['Date', 'Height', 'Weight', 'BMI', 'WAZ', 'HAZ', 'BAZ', 'WHO Classification', 'Status']}
+              headers={['Date', 'Height', 'Weight', ...Object.values(metrics), 'Overall result']}
               rows={data.healthRecords.map((record) => [
                 formatDate(record.date),
                 `${record.height} cm`,
                 `${record.weight} kg`,
-                record.bmi,
-                formatZ(record.z_scores?.waz),
-                formatZ(record.z_scores?.haz),
-                formatZ(record.z_scores?.baz),
-                record.who_classification || '—',
-                record.health_status,
+                ...Object.keys(metrics).map(key => <GrowthResult key={key} record={record} metric={key} />),
+                <GrowthSummary record={record} />,
               ])}
             />
             {['pregnant_woman', 'lactating_mother'].includes(data.beneficiary.beneficiary_type) && (
