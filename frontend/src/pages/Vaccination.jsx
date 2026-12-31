@@ -4,6 +4,9 @@ import Sidebar from '../components/Sidebar';
 import { beneficiaryAPI, vaccinationAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
+import ChildSchedule from '../components/ChildSchedule';
+import { doses } from '../services/immunization.mjs';
+
 const Vaccination = () => {
   const { user } = useAuth();
   const isParent = user?.role === 'parent';
@@ -16,6 +19,7 @@ const Vaccination = () => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [children, setChildren] = useState([]);
   const [linkedChild, setLinkedChild] = useState(null);
   const [records, setRecords] = useState([]);
   const [recordsLoading, setRecordsLoading] = useState(false);
@@ -40,7 +44,12 @@ const Vaccination = () => {
     return !due ? 'Recorded' : due < todayKey ? 'Overdue' : due === todayKey ? 'Due today' : 'Upcoming';
   };
   useEffect(() => {
-    if (!isParent) { loadSchedule(); return; }
+    if (!isParent) {
+      loadSchedule();
+      beneficiaryAPI.getAll().then(list => setChildren(list.filter(c => !c.beneficiary_type || c.beneficiary_type === 'child')))
+        .catch(err => setError(err.message));
+      return;
+    }
     const loadChild = async () => {
       setRecordsLoading(true);
       setError('');
@@ -76,7 +85,7 @@ const Vaccination = () => {
       await loadSchedule();
       setMessage('Vaccination record saved successfully!');
       setFormData({
-        beneficiary_id: isParent ? linkedChild?.beneficiary_id || '' : '',
+        beneficiary_id: formData.beneficiary_id,
         vaccine: '',
         date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' }),
         next_due_date: ''
@@ -113,22 +122,17 @@ const Vaccination = () => {
             <h3>Add Vaccination Record</h3>
             <form onSubmit={handleSubmit}>
               <div className="form-group">
-                <label>Beneficiary ID</label>
-                <input
-                  type="text"
-                  name="beneficiary_id"
-                  value={formData.beneficiary_id}
-                  onChange={handleChange}
-                  readOnly={isParent}
-                  required
-                />
-                {isParent && <small>Your linked child’s beneficiary ID is filled automatically.</small>}
+                <label htmlFor="schedule-child">Child</label>
+                <select id="schedule-child" name="beneficiary_id" value={formData.beneficiary_id} onChange={handleChange} required>
+                  <option value="">Choose a child to see age-based dates</option>
+                  {children.map(c => <option key={c._id} value={c.beneficiary_id}>{c.name} ({c.beneficiary_id})</option>)}
+                </select>
               </div>
               <div className="form-group">
                 <label>Vaccine</label>
                 <select name="vaccine" value={formData.vaccine} onChange={handleChange} required>
                   <option value="">Select Vaccine</option>
-                  <option value="bcg">BCG</option>
+                  <optgroup label="Routine doses">{doses.map(name => <option key={name}>{name}</option>)}</optgroup>
                   <option value="polio">Polio</option>
                   <option value="dpt">DPT</option>
                   <option value="mmr">MMR</option>
@@ -147,7 +151,7 @@ const Vaccination = () => {
                 />
               </div>
               <div className="form-group">
-                <label>Next Due Date</label>
+                <label>Confirmed follow-up date (optional)</label>
                 <input
                   type="date"
                   name="next_due_date"
@@ -162,8 +166,10 @@ const Vaccination = () => {
               {error && <div className="error-message">{error}</div>}
             </form>
           </div>}
+          <ChildSchedule child={isParent ? linkedChild : children.find(c => c.beneficiary_id === formData.beneficiary_id)}
+            records={records} today={todayKey} />
           {!isParent && <section className="form-container records-container">
-            <h3>Vaccination schedule</h3>
+            <h3>Recorded vaccinations and follow-ups</h3>
             <p>{['Overdue', 'Due today', 'Upcoming'].map(label => label + ' ' + records.filter(r => statusOf(r) === label).length).join(' | ')}</p>
             <div className="records-table-wrapper"><table className="records-table">
               <thead><tr><th>Beneficiary</th><th>Vaccine</th><th>Given</th><th>Next due</th><th>Status</th><th>Follow-up</th></tr></thead>

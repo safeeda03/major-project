@@ -26,6 +26,11 @@ const userSchema = new mongoose.Schema({
     type: String,
     required: true
   },
+  sessionVersion: { type: Number, default: 0 },
+  resetHash: { type: String, select: false },
+  resetExpires: { type: Date, select: false },
+  resetAttempts: { type: Number, select: false },
+  resetSent: { type: Date, select: false },
   role: {
     type: String,
     enum: ['worker', 'supervisor', 'parent'],

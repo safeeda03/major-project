@@ -62,7 +62,7 @@ const WorkerDashboard = () => {
         && `${recordDate.getFullYear()}-${String(recordDate.getMonth() + 1).padStart(2, '0')}` === monthKey;
     });
     const attendanceUnits = records.reduce((total, record) => (
-      total + (record.status === 'present' ? 1 : record.status === 'half-day' ? 0.5 : 0)
+      total + (record.status === 'present' ? 1 : 0)
     ), 0);
 
     return {

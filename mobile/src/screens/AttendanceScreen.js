@@ -13,8 +13,43 @@ import { API } from '../services/api';
 
 const AttendanceScreen = ({ navigation, route }) => {
   const selectedId = route.params?.beneficiaryId;
-  const { records, reload, error } = useRecords('attendance', selectedId);
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+  const [bulk, setBulk] = useState(false);
+  const [date, setDate] = useState(today);
+  const [draft, setDraft] = useState({});
+  const { records, reload, error } = useRecords('attendance', selectedId, date);
+  const count = Object.keys(draft).length;
+
+  function loadDate() {
+    const value = formData.date.trim();
+    const parsed = new Date(value);
+    if (!/^\d{4}-\d\d-\d\d$/.test(value) || !Number.isFinite(+parsed) ||
+        parsed.toISOString().slice(0, 10) !== value || value > today) {
+      return Alert.alert('Enter a valid date up to today', 'Use YYYY-MM-DD.');
+    }
+    setDate(value);
+    setBulk(true);
+  }
+
+  async function saveRoster() {
+    const rows = records.filter(row => draft[row.beneficiary_id]).map(row => ({
+      beneficiary_id: row.beneficiary_id,
+      status: draft[row.beneficiary_id],
+      absence_reason: draft[row.beneficiary_id] === 'absent' ? row.attendance?.absence_reason || '' : '',
+    }));
+    if (!rows.length || rows.length !== count) return Alert.alert('Check the roster and retry.');
+    setLoading(true);
+    try {
+      await API.attendance.saveDaily(date, rows);
+      setDraft({});
+      reload();
+      Alert.alert('Attendance saved', date + ' / ' + rows.length + ' marked');
+    } catch (err) {
+      Alert.alert('Could not save attendance', err.response?.data?.message || 'Try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
   async function quickMark(beneficiaryId, status) {
     setLoading(true);
     try {
@@ -62,9 +97,9 @@ const AttendanceScreen = ({ navigation, route }) => {
 
       <ScrollView style={styles.content}>
         <View style={styles.formContainer}>
-          <Text style={styles.formTitle}>Mark Attendance</Text>
+          <Text style={styles.formTitle}>{bulk ? 'Bulk attendance' : 'Mark Attendance'}</Text>
           
-          <View style={styles.inputContainer}>
+          {!bulk && <View style={styles.inputContainer}>
             <Text style={styles.label}>Beneficiary ID</Text>
             <TextInput
               style={styles.input}
@@ -73,19 +108,27 @@ const AttendanceScreen = ({ navigation, route }) => {
               onChangeText={(text) => setFormData({ ...formData, beneficiaryId: text })}
               placeholder="Enter beneficiary ID"
             />
-          </View>
+          </View>}
 
           <View style={styles.inputContainer}>
             <Text style={styles.label}>Date</Text>
             <TextInput
               style={styles.input}
               value={formData.date}
+              editable={!bulk && !loading}
               onChangeText={(text) => setFormData({ ...formData, date: text })}
               placeholder="YYYY-MM-DD"
             />
           </View>
 
-          <View style={styles.inputContainer}>
+          {!selectedId && <TouchableOpacity disabled={loading} style={styles.statusButton} onPress={bulk ? () => {
+            setBulk(false);
+            setDate(today);
+            setDraft({});
+          } : loadDate}>
+            <Text style={styles.label}>{bulk ? 'Exit bulk mode and discard changes' : 'Open bulk roster for this date'}</Text>
+          </TouchableOpacity>}
+          {!bulk && <><View style={styles.inputContainer}>
             <Text style={styles.label}>Status</Text>
             <View style={styles.statusContainer}>
               {['present', 'absent'].map((status) => (
@@ -118,24 +161,36 @@ const AttendanceScreen = ({ navigation, route }) => {
             <Text style={styles.submitButtonText}>
               {loading ? 'Marking...' : 'Mark Attendance'}
             </Text>
-          </TouchableOpacity>
+          </TouchableOpacity></>}
         </View>
 
         <View style={{ padding: 16 }}>
-          <Text style={styles.formTitle}>Quick mark today</Text>
+          <Text style={styles.formTitle}>{bulk ? 'Roster / ' + date : 'Quick mark today'}</Text>
+          {bulk && <Text>Tap a status to select it. Tap again to undo. Only selected rows will be saved.</Text>}
           {error ? <Text onPress={reload}>{error}</Text> : !records.length && <Text>No records found.</Text>}
           {records.map(item => (
-            <View key={item._id} style={{ paddingVertical: 12 }}>
+            <View key={item.beneficiary_id} style={{ paddingVertical: 12 }}>
               <Text>{item.name} / {item.beneficiary_id} / {item.attendance?.status || 'Unmarked'}</Text>
               <View style={{ flexDirection: 'row' }}>
                 {['present', 'absent'].map(status => (
-                  <TouchableOpacity key={status} disabled={loading} onPress={() => quickMark(item.beneficiary_id, status)}>
-                    <Text style={{ padding: 10, color: '#165C55' }}>{status}</Text>
+                  <TouchableOpacity key={status} disabled={loading} accessibilityLabel={item.beneficiary_id + ' ' + status}
+                    style={[styles.statusButton, draft[item.beneficiary_id] === status && styles.statusButtonActive]}
+                    onPress={() => bulk ? setDraft(prev => {
+                      const next = { ...prev };
+                      if (next[item.beneficiary_id] === status) delete next[item.beneficiary_id];
+                      else next[item.beneficiary_id] = status;
+                      return next;
+                    }) : quickMark(item.beneficiary_id, status)}>
+                    <Text style={draft[item.beneficiary_id] === status ? styles.statusTextActive : styles.label}>{status}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
           ))}
+          {bulk && <TouchableOpacity style={[styles.submitButton, !count && styles.submitButtonDisabled]}
+            disabled={loading || !count || !!error || !records.length} onPress={saveRoster}>
+            <Text style={styles.submitButtonText}>{loading ? 'Saving...' : 'Save selected (' + count + ')'}</Text>
+          </TouchableOpacity>}
         </View>
       </ScrollView>
     </View>

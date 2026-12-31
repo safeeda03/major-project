@@ -19,6 +19,8 @@ const request = async (path, options = {}) => {
 
 // Auth API
 export const authAPI = {
+  forgotPassword: email => request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
+  resetPassword: data => request('/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }),
   login: (credentials) => request('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   register: (data) => request('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
   

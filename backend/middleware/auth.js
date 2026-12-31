@@ -9,6 +9,9 @@ exports.authenticate = async (req, res, next) => {
     const payload = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
     const user = await User.findById(payload.userId).select('-password').lean();
     if (!user) return res.status(401).json({ message: 'Account not found. Please log in again.' });
+    if ((payload.version ?? 0) !== (user.sessionVersion ?? 0)) {
+      return res.status(401).json({ message: 'Password changed. Please log in again.' });
+    }
     req.user = user;
     next();
   } catch {
