@@ -28,6 +28,8 @@ export default function BeneficiaryReview({ route, navigation }) {
   const [visits, setVisits] = useState([]);
   const [doses, setDoses] = useState([]);
   const [form, setForm] = useState({});
+  const [editing, setEditing] = useState(null);
+  const canManage = worker || user?.role === 'supervisor';
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState('');
@@ -54,14 +56,38 @@ export default function BeneficiaryReview({ route, navigation }) {
     return () => { active = false; };
   }, [id, maternal, revision, type]));
 
+  function resetForm() {
+    setEditing(null);
+    setForm({});
+  }
+
+  function confirmDelete(visit) {
+    Alert.alert('Delete checkup?', name + ' / ' + visit.date.slice(0, 10) + '\nThis cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        setSaving(true);
+        try {
+          await API.maternal.delete(visit._id);
+          setRevision(value => value + 1);
+        } catch (err) {
+          Alert.alert('Could not delete', err.response?.data?.message || 'Try again.');
+        } finally {
+          setSaving(false);
+        }
+      } },
+    ]);
+  }
+
   async function save() {
-    if (fields.some(([key]) => !Number.isFinite(Number(form[key])) || Number(form[key]) <= 0)) {
-      return Alert.alert('Check measurements', 'Enter a positive number in each measurement field.');
+    if (fields.some(([key]) => !(editing && !form[key]) &&
+      (!Number.isFinite(Number(form[key])) || Number(form[key]) <= 0))) {
+      return Alert.alert('Check measurements', 'Use positive numbers for measurements.');
     }
     setSaving(true);
     try {
-      await API.maternal.create({ ...form, beneficiary_id: id });
-      setForm({});
+      if (editing) await API.maternal.update(editing._id, form);
+      else await API.maternal.create({ ...form, beneficiary_id: id });
+      resetForm();
       setRevision(value => value + 1);
       Alert.alert('Checkup saved');
     } catch (err) {
@@ -105,8 +131,8 @@ export default function BeneficiaryReview({ route, navigation }) {
           {dose.completed ? ' / Completed' : dose.next_due_date ? ' / Next due ' + dose.next_due_date.slice(0, 10) : ''}
         </Text>)}
       </View>}
-      {worker && maternal && <View style={styles.card}>
-        <Text style={styles.heading}>Today's checkup</Text>
+      {maternal && (worker || editing) && <View style={styles.card}>
+        <Text style={styles.heading}>{editing ? 'Edit checkup / ' + editing.date.slice(0, 10) : "Today's checkup"}</Text>
         {[...fields, ['complications', 'Complications (optional)']].map(([key, label]) =>
           <View key={key}>
             <Text>{label}</Text>
@@ -115,7 +141,12 @@ export default function BeneficiaryReview({ route, navigation }) {
               value={form[key] || ''} onChangeText={value => setForm(prev => ({ ...prev, [key]: value }))} />
           </View>
         )}
-        <Action disabled={saving} title={saving ? 'Saving...' : 'Save checkup'} onPress={save} />
+        <Text>Next visit (optional)</Text>
+        <TextInput style={styles.input} accessibilityLabel="Next visit" placeholder="YYYY-MM-DD"
+          editable={!saving} value={form.next_anc_date || ''}
+          onChangeText={value => setForm(prev => ({ ...prev, next_anc_date: value }))} />
+        <Action disabled={saving} title={saving ? 'Saving...' : editing ? 'Update checkup' : 'Save checkup'} onPress={save} />
+        {editing && <Action disabled={saving} title="Cancel edit" onPress={resetForm} />}
       </View>}
       {visits.map(visit => (
         <View key={visit._id} style={styles.card}>
@@ -123,6 +154,16 @@ export default function BeneficiaryReview({ route, navigation }) {
           <Text>Weight: {visit.weight ?? '-'} kg / Hb: {visit.hemoglobin ?? '-'} g/dL</Text>
           <Text>BP: {visit.blood_pressure_systolic ?? '-'}/{visit.blood_pressure_diastolic ?? '-'} mmHg</Text>
           {visit.risk_factors?.map((item, index) => <Text key={index}>{item}</Text>)}
+          {!!visit.next_anc_date && <Text>Next visit: {visit.next_anc_date.slice(0, 10)}</Text>}
+          {canManage && !editing && <>
+            <Action title="Edit checkup" disabled={saving} onPress={() => {
+              setEditing(visit);
+              const values = { complications: visit.complications || '', next_anc_date: visit.next_anc_date?.slice(0, 10) || '' };
+              fields.forEach(([key]) => { values[key] = String(visit[key] ?? ''); });
+              setForm(values);
+            }} />
+            <Action title="Delete checkup" disabled={saving} onPress={() => confirmDelete(visit)} />
+          </>}
         </View>
       ))}
     </ScrollView>

@@ -126,7 +126,6 @@ After running the seed script, use these credentials to test:
 ### Attendance Testing
 - [ ] Mark attendance as present
 - [ ] Mark attendance as absent
-- [ ] Mark attendance as half-day
 - [ ] Verify date selection
 
 ### Reports Testing
@@ -285,3 +284,9 @@ For issues or questions:
 2. Verify all services are running
 3. Check network connectivity
 4. Review the documentation in README.md
+
+## Browser tests for maternal health, vaccination and attendance
+
+Install dependencies in both backend and frontend, then run `npm run test:e2e` from frontend with MongoDB listening on 127.0.0.1 port 27017. The suite uses installed Edge in headless mode. Set TEST_BROWSER to chrome to use installed Chrome instead.
+
+The test creates synthetic worker, parent and supervisor accounts in a randomly named local database, starts separate API and Vite servers, and removes the temporary database during cleanup. It checks maternal checkups, age-based reference dates, vaccine history and follow-up actions, daily attendance corrections and parent visibility. No Atlas credentials are required.

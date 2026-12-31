@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { useAuth } from '../context/AuthContext';
+import { API } from '../services/api';
 
 const LoginScreen = ({ navigation }) => {
   const [identifier, setIdentifier] = useState('');
@@ -20,6 +21,38 @@ const LoginScreen = ({ navigation }) => {
   const [role, setRole] = useState('worker');
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
+  const [mode, setMode] = useState('login');
+  const [code, setCode] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  function changeMode(next) {
+    if (mode === 'login' && !identifier.includes('@')) setIdentifier('');
+    setVisible(false);
+    setPassword('');
+    setConfirmPassword('');
+    setCode('');
+    setMode(next);
+  }
+
+  async function recover() {
+    setLoading(true);
+    const email = identifier.trim();
+    try {
+      if (mode === 'forgot') {
+        const result = await API.auth.forgotPassword(email);
+        setIdentifier(email);
+        changeMode('reset');
+        Alert.alert('Check your inbox', result.message);
+      } else {
+        const result = await API.auth.resetPassword({ email, code, password, confirmPassword });
+        changeMode('login');
+        Alert.alert('Password updated', result.message);
+      }
+    } catch (err) {
+      Alert.alert('Password recovery', err.response?.data?.message || 'Check your connection and try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const handleLogin = async () => {
     if (!identifier || !password) {
@@ -52,6 +85,31 @@ const LoginScreen = ({ navigation }) => {
         </View>
 
         <View style={styles.formContainer}>
+          {mode !== 'login' ? <>
+            <Text style={styles.label}>Registered email</Text>
+            <TextInput style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+              editable={!loading && mode === 'forgot'} value={identifier} onChangeText={setIdentifier} placeholder="Email address" />
+            {mode === 'reset' && <>
+              <Text style={styles.label}>Verification code (valid for 10 minutes)</Text>
+              <TextInput style={styles.input} keyboardType="number-pad" maxLength={6} value={code}
+                onChangeText={setCode} placeholder="6-digit code" />
+              <Text style={styles.label}>New password</Text>
+              <TextInput style={styles.input} secureTextEntry autoCapitalize="none" value={password}
+                onChangeText={setPassword} placeholder="At least 8 characters" />
+              <Text style={styles.label}>Confirm new password</Text>
+              <TextInput style={styles.input} secureTextEntry autoCapitalize="none" value={confirmPassword}
+                onChangeText={setConfirmPassword} placeholder="Repeat password" />
+            </>}
+            <TouchableOpacity style={styles.loginButton} disabled={loading} onPress={recover}>
+              <Text style={styles.loginButtonText}>{loading ? 'Please wait...' : mode === 'forgot' ? 'Send verification code' : 'Reset password'}</Text>
+            </TouchableOpacity>
+            {mode === 'reset' && <TouchableOpacity style={styles.forgotPassword} disabled={loading} onPress={() => changeMode('forgot')}>
+              <Text style={styles.forgotPasswordText}>Change email or resend after 60 seconds</Text>
+            </TouchableOpacity>}
+            <TouchableOpacity style={styles.forgotPassword} disabled={loading} onPress={() => changeMode('login')}>
+              <Text style={styles.forgotPasswordText}>Back to login</Text>
+            </TouchableOpacity>
+          </> : <>
           <Text style={styles.label}>Phone Number or Email</Text>
           <TextInput
             style={styles.input}
@@ -114,9 +172,10 @@ const LoginScreen = ({ navigation }) => {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.forgotPassword}>
+          <TouchableOpacity style={styles.forgotPassword} disabled={loading} onPress={() => changeMode('forgot')}>
             <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
           </TouchableOpacity>
+          </>}
         </View>
 
         <View style={styles.footer}>

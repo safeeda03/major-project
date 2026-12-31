@@ -124,7 +124,7 @@ exports.updateAttendance = async (req, res) => {
   try {
     const { beneficiary_id, date, status } = req.body;
     if ((date !== undefined && (!parseAttendanceDate(date) || date > require('../services/recordValidation').today())) ||
-        (status !== undefined && !['present','absent'].includes(status))) {
+        (status !== undefined && !['present', 'absent'].includes(status))) {
       return res.status(400).json({ message: 'Check the attendance date and status.' });
     }
     const current = await Attendance.findById(req.params.id);

@@ -9,6 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import useRecords from './useRecords';
+import { schedule } from '../services/immunization';
 import { API } from '../services/api';
 
 const VaccinationScreen = ({ navigation, route }) => {
@@ -23,6 +24,22 @@ const VaccinationScreen = ({ navigation, route }) => {
     nextDueDate: '',
   });
   const [loading, setLoading] = useState(false);
+  const { records: children, error: childError, reload: retryChildren } = useRecords('beneficiaries', selectedId);
+  const [expanded, setExpanded] = useState(false);
+  const child = children.find(row => row.beneficiary_id === formData.beneficiaryId.trim().toUpperCase());
+  const groups = schedule(child, records, today);
+
+  async function toggle(item) {
+    setLoading(true);
+    try {
+      await API.vaccination.setCompleted(item._id, !item.completed);
+      reload();
+    } catch (err) {
+      Alert.alert('Could not update follow-up', err.response?.data?.message || 'Try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const handleSubmit = async () => {
     if (!formData.beneficiaryId || !formData.vaccine || !formData.date) {
@@ -70,6 +87,19 @@ const VaccinationScreen = ({ navigation, route }) => {
             />
           </View>
 
+          {childError ? <Text onPress={retryChildren}>{childError}</Text> : groups.length ? <>
+            <TouchableOpacity accessibilityRole="button" onPress={() => setExpanded(!expanded)}>
+              <Text style={styles.label}>{expanded ? 'Hide' : 'Show'} age-based schedule / {child.name}</Text>
+            </TouchableOpacity>
+            {expanded && <View style={styles.inputContainer}>
+              <Text>India NIS (2023) reference only. Verify dates against the vaccination card and current local guidance. JE applies in endemic areas. Only exact vaccine names match history.</Text>
+              {groups.map(group => <View key={group.age} style={{ marginTop: 12 }}>
+                <Text style={styles.label}>{group.age} / {group.status}</Text>
+                <Text>{group.start}{group.until ? ' to ' + group.until : ''}</Text>
+                {group.entries.map(entry => <Text key={entry.name}>{entry.name}{entry.given ? ' / Recorded ' + entry.given : ''}</Text>)}
+              </View>)}
+            </View>}
+          </> : <Text style={styles.label}>Enter a child ID with a recorded birth date to see the age-based schedule.</Text>}
           <View style={styles.inputContainer}>
             <Text style={styles.label}>Vaccine</Text>
             <TextInput
@@ -118,6 +148,10 @@ const VaccinationScreen = ({ navigation, route }) => {
             <View key={item._id} style={{ paddingVertical: 12 }}>
               <Text>{item.beneficiary_id} / {item.vaccine} / {item.completed ? 'Completed' : !item.next_due_date ? 'Recorded' : item.next_due_date.slice(0,10) + ' ' + (item.next_due_date.slice(0,10) < today ? 'Overdue' : item.next_due_date.slice(0,10) === today ? 'Due today' : 'Upcoming')}</Text>
 
+              {!!item.next_due_date && <TouchableOpacity accessibilityRole="button" disabled={loading}
+                style={styles.submitButton} onPress={() => toggle(item)}>
+                <Text style={styles.submitButtonText}>{item.completed ? 'Reopen' : 'Mark complete'}</Text>
+              </TouchableOpacity>}
             </View>
           ))}
         </View>

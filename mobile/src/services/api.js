@@ -35,6 +35,8 @@ export const API = {
   linkedChildren: async () => (await api.get('/beneficiaries/parent/me')).data,
   // Auth
   auth: {
+    forgotPassword: async email => (await api.post('/auth/forgot-password', { email })).data,
+    resetPassword: async data => (await api.post('/auth/reset-password', data)).data,
     login: async (credentials) => {
       const response = await api.post('/auth/login', credentials);
       return response.data;
@@ -110,6 +112,8 @@ export const API = {
 
   // Vaccination
   vaccination: {
+    setCompleted: async (id, completed) =>
+      (await api.patch('/vaccination/' + id + (completed ? '/complete' : '/undo-complete'))).data,
     getAll: async () => {
       const response = await api.get('/vaccination');
       return response.data;
@@ -131,6 +135,7 @@ export const API = {
 
   // Attendance
   attendance: {
+    saveDaily: async (date, attendance) => (await api.put('/attendance/daily', { date, attendance })).data,
     daily: async date => (await api.get('/attendance/daily/' + date)).data,
     getAll: async () => {
       const response = await api.get('/attendance');
@@ -160,6 +165,8 @@ export const API = {
 
   // Maternal Health
   maternal: {
+    update: async (id, data) => (await api.put('/maternal/' + id, data)).data,
+    delete: async id => (await api.delete('/maternal/' + id)).data,
     getAll: async () => {
       const response = await api.get('/maternal');
       return response.data;

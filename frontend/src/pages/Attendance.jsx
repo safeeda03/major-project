@@ -76,7 +76,6 @@ const Attendance = () => {
   const years = useMemo(() => Array.from(new Set([new Date().getFullYear(), ...allRecords.map((record) => new Date(record.date).getFullYear())])).sort((a, b) => b - a), [allRecords]);
   const presentCount = children.filter((child) => child.status === 'present').length;
   const absentCount = children.filter(child => child.status === 'absent').length;
-  const halfDays = children.filter(child => child.status === 'half-day').length;
   const filteredChildren = children.filter((child) => `${child.name} ${child.beneficiary_id}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   const setChildAttendance = (beneficiaryId, status) => {
@@ -119,7 +118,7 @@ const Attendance = () => {
               {children.length > 0 && <div className="form-group"><label>Attendance year</label><select value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)}>{years.map((year) => <option key={year} value={year}>{year}</option>)}</select></div>}
               {!children.length ? <p>No child profile is linked to this parent account.</p> : <div className="records-table-wrapper"><table className="records-table">
                 <thead><tr><th>Beneficiary ID</th><th>Date</th><th>Status</th></tr></thead>
-                <tbody>{parentRecords.length ? parentRecords.map((record) => <tr key={record._id}><td>{record.beneficiary_id}</td><td>{record.date ? new Date(record.date).toLocaleDateString() : '—'}</td><td>{record.status === 'half-day' ? 'Half day' : record.status?.charAt(0).toUpperCase() + record.status?.slice(1)}</td></tr>) : <tr><td colSpan="3">No attendance has been marked for this child in {selectedYear}.</td></tr>}</tbody>
+                <tbody>{parentRecords.length ? parentRecords.map((record) => <tr key={record._id}><td>{record.beneficiary_id}</td><td>{record.date ? new Date(record.date).toLocaleDateString() : '—'}</td><td>{record.status?.charAt(0).toUpperCase() + record.status?.slice(1)}</td></tr>) : <tr><td colSpan="3">No attendance has been marked for this child in {selectedYear}.</td></tr>}</tbody>
               </table></div>}
             </div>
           </> : <>
@@ -130,8 +129,8 @@ const Attendance = () => {
               <div><span>Total Children</span><strong>{children.length}</strong></div>
               <div><span>Present</span><strong className="attendance-present-count">{presentCount}</strong></div>
               <div><span>Absent</span><strong className="attendance-absent-count">{absentCount}</strong></div>
-              <div><span>Unmarked</span><strong>{children.length - presentCount - absentCount - halfDays}</strong></div>
-              <div><span>Attendance</span><strong>{children.length ? `${(((presentCount + halfDays * 0.5) / children.length) * 100).toFixed(1)}%` : '0.0%'}</strong></div>
+              <div><span>Unmarked</span><strong>{children.length - presentCount - absentCount}</strong></div>
+              <div><span>Attendance</span><strong>{children.length ? `${((presentCount / children.length) * 100).toFixed(1)}%` : '0.0%'}</strong></div>
             </section>
             <section className="form-container records-wide attendance-panel">
               <div className="attendance-tools">
@@ -146,7 +145,6 @@ const Attendance = () => {
                   <tbody>{filteredChildren.length ? filteredChildren.map((child) => <tr key={child.beneficiary_id}>
                     <td data-label="Child">{child.name}</td><td data-label="Beneficiary ID">{child.beneficiary_id}</td><td data-label="Age">{getAge(child.dob, date)}</td>
                     <td data-label="Attendance status"><div className="attendance-toggle" role="group" aria-label={`Attendance for ${child.name}`}>
-                      {child.status === 'half-day' && <small>Previously recorded as half day</small>}
                       <button type="button" className={child.status === 'present' ? 'selected present' : ''} aria-pressed={child.status === 'present'} onClick={() => setChildAttendance(child.beneficiary_id, 'present')}>Present</button>
                       <button type="button" className={child.status === 'absent' ? 'selected absent' : ''} aria-pressed={child.status === 'absent'} onClick={() => setChildAttendance(child.beneficiary_id, 'absent')}>Absent</button>
                     </div></td>

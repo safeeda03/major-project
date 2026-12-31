@@ -3,6 +3,19 @@
 ## Overview
 PoshanAI is a native Android app for Anganwadi centres, workers, supervisors, and parents. It provides phone-first tools for tracking child health, nutrition, vaccination, and attendance, with AI-powered insights and centre mapping. The `frontend/` folder is an optional browser dashboard; the primary user-facing product is in `mobile/`.
 
+## Email password recovery
+
+Web and Android users can select **Forgot password?** and enter their registered email. Accounts with only a phone number cannot use this flow. Codes expire after 10 minutes, allow five verification attempts and can be reissued after 60 seconds. A successful password change ends prior sessions.
+
+Configure a verified sender and a sending API key in [Resend](https://resend.com/docs/api-reference/emails/send-email). Add the following to the private `backend/.env` file, replacing the examples, and restart the backend. Keep the key out of frontend and Android builds.
+
+```dotenv
+RESEND_API_KEY=replace_with_sending_key
+RESET_EMAIL_FROM=PoshanAI <reset@your-verified-domain.example>
+```
+
+The service sends the registered address and verification message to Resend. Use a test account you control to check delivery. The app returns the same message for unknown and registered addresses. If no message arrives, check spam, the backend log and the provider's delivery dashboard.
+
 ## Technology Stack
 
 ### Mobile app (primary)
@@ -323,7 +336,7 @@ npm run dev
 {
   beneficiary_id: String,
   date: Date,
-  status: String // 'present', 'absent', 'half-day'
+  status: String // 'present', 'absent'
 }
 ```
 

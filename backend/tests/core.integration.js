@@ -108,6 +108,7 @@ test('worker demo from login to child and maternal assessments', async t => {
   assert.equal((await request('ai/dashboard')).overdue, 0);
   await request(dosePath + '/undo-complete', {}, 'PATCH');
   assert.equal((await request('ai/dashboard')).overdue, 1);
+  await request('attendance/daily', { date, attendance: [{ beneficiary_id, status: 'unknown' }] }, 'PUT', 400);
   await request('attendance/daily', { date, attendance: [{ beneficiary_id, status: 'half-day' }] }, 'PUT', 400);
   const attendance = [{ beneficiary_id, status: 'present' }];
   await request('attendance/daily', { date, attendance }, 'PUT');
@@ -138,4 +139,45 @@ test('worker demo from login to child and maternal assessments', async t => {
   assert.equal((await User.findOne({ role: 'parent' })).beneficiaryId, undefined);
   await User.updateOne({ phone }, { centreId: 'TEST02' });
   await request('ai/risk/' + mother.beneficiary_id, undefined, 'GET', 403);
+
+  await t.test('email recovery limits, expiry, one-time use and session revocation', async () => {
+    const email = 'recover@example.test';
+    await User.updateOne({ phone }, { email });
+    const originalFetch = global.fetch;
+    const inbox = [];
+    global.fetch = async (url, options) => {
+      if (url !== 'https://api.resend.com/emails') return originalFetch(url, options);
+      inbox.push(JSON.parse(options.body));
+      return { ok: true };
+    };
+    process.env.RESEND_API_KEY = 'test-only';
+    process.env.RESET_EMAIL_FROM = 'sender@example.test';
+    const send = () => request('auth/forgot-password', { email });
+    const next = randomUUID();
+    const reset = (code, status) => request('auth/reset-password',
+      { email, code, password: next, confirmPassword: next }, 'POST', status);
+    const lastCode = () => inbox.at(-1).text.match(/\d{6}/)[0];
+    try {
+      const unknown = await request('auth/forgot-password', { email: 'unknown@example.test' });
+      assert.equal(inbox.length, 0);
+      assert.deepEqual(await send(), unknown);
+      await send();
+      assert.equal(inbox.length, 1);
+      assert.deepEqual(inbox[0].to, [email]);
+      for (let i = 0; i < 5; i++) await reset('000000', 400);
+      await reset(lastCode(), 400);
+      await User.updateOne({ phone }, { resetSent: new Date(0) });
+      await send();
+      await User.updateOne({ phone }, { resetSent: new Date(0), resetExpires: new Date(0) });
+      await reset(lastCode(), 400);
+      await send();
+      await reset(lastCode(), 200);
+      await reset(lastCode(), 400);
+      await request('ai/dashboard', undefined, 'GET', 401);
+      await request('auth/login', { identifier: email, password }, 'POST', 401);
+      assert.ok((await request('auth/login', { identifier: email, password: next })).token);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

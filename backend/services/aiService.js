@@ -265,7 +265,7 @@ class AIService {
     let attendanceRate = null;
     if (recentAttendance.length) {
       signalsAvailable += 1;
-      const units = recentAttendance.reduce((sum, r) => sum + (r.status === 'present' ? 1 : r.status === 'half-day' ? 0.5 : 0), 0);
+      const units = recentAttendance.reduce((sum, r) => sum + (r.status === 'present' ? 1 : 0), 0);
       attendanceRate = Math.round((units / recentAttendance.length) * 100);
       if (attendanceRate < 75) {
         riskScore += 15;

@@ -134,7 +134,7 @@ exports.getCentreStatistics = async (req, res) => {
     const attendanceByBeneficiary = attendance.reduce((groups, record) => {
       const current = groups.get(record.beneficiary_id) || { total: 0, units: 0 };
       current.total += 1;
-      current.units += record.status === 'present' ? 1 : record.status === 'half-day' ? 0.5 : 0;
+      current.units += record.status === 'present' ? 1 : 0;
       groups.set(record.beneficiary_id, current);
       return groups;
     }, new Map());
@@ -247,7 +247,7 @@ exports.getAlerts = async (req, res) => {
     const recentAttendance = await Attendance.find({ ...scope, date: { $gte: thirtyDaysAgo } });
     if (recentAttendance.length > 0) {
       const attendanceUnits = recentAttendance.reduce((total, record) => (
-        total + (record.status === 'present' ? 1 : record.status === 'half-day' ? 0.5 : 0)
+        total + (record.status === 'present' ? 1 : 0)
       ), 0);
       const attendanceRate = Math.round((attendanceUnits / recentAttendance.length) * 100);
       if (attendanceRate < 80) {
@@ -307,7 +307,7 @@ exports.getAlertDetails = async (req, res) => {
       const byBeneficiary = attendance.reduce((summary, record) => {
         const current = summary.get(record.beneficiary_id) || { total: 0, units: 0, latestDate: record.date };
         current.total += 1;
-        current.units += record.status === 'present' ? 1 : record.status === 'half-day' ? 0.5 : 0;
+        current.units += record.status === 'present' ? 1 : 0;
         if (new Date(record.date) > new Date(current.latestDate)) current.latestDate = record.date;
         summary.set(record.beneficiary_id, current);
         return summary;

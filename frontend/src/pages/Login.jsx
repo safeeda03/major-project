@@ -34,6 +34,38 @@ const Login = () => {
     role: 'worker', name: '', email: '', phone: '', confirmPassword: '', workerId: '', centreId: '', beneficiaryId: ''
   });
   const [mode, setMode] = useState('login');
+  const [notice, setNotice] = useState('');
+  const recovery = mode === 'forgot' || mode === 'reset';
+  function changeMode(next) {
+    setMode(next);
+    setError('');
+    setNotice('');
+    setFormData(prev => ({ ...prev, password: '', confirmPassword: '', code: '',
+      email: next === 'forgot' && mode === 'login' ? (prev.identifier.includes('@') ? prev.identifier : '') : prev.email }));
+  }
+
+  async function recover(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
+    const { email, password, confirmPassword, code } = formData;
+    try {
+      if (mode === 'forgot') {
+        const result = await authAPI.forgotPassword(email);
+        changeMode('reset');
+        setNotice(result.message);
+      } else {
+        const result = await authAPI.resetPassword({ email, password, confirmPassword, code });
+        changeMode('login');
+        setFormData(prev => ({ ...prev, identifier: email }));
+        setNotice(result.message);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -84,7 +116,37 @@ const Login = () => {
       <Navbar />
       <div className="login-container">
         <div className="login-box">
-          <h2>{mode === 'login' ? 'PoshanAI Login' : 'Create Account'}</h2>
+          <h2>{{ login: 'PoshanAI Login', register: 'Create Account', forgot: 'Forgot password?', reset: 'Reset password' }[mode]}</h2>
+          {notice && <p role="status" className="success-message login-status-message">{notice}</p>}
+          {recovery ? <form onSubmit={recover}>
+            <div className="form-group">
+              <label htmlFor="resetEmail">Registered email</label>
+              <input id="resetEmail" name="email" type="email" autoComplete="email" required
+                value={formData.email} readOnly={loading || mode === 'reset'} onChange={handleChange} />
+            </div>
+            {mode === 'reset' && <>
+              <div className="form-group">
+                <label htmlFor="code">Verification code</label>
+                <input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+                  maxLength={6} placeholder="6-digit code" required value={formData.code} onChange={handleChange} />
+              </div>
+              {['password', 'confirmPassword'].map(name => <div key={name} className="form-group">
+                <label htmlFor={name}>{name === 'password' ? 'New password' : 'Confirm new password'}</label>
+                <div className="login-input-wrap">
+                  <PasswordInput name={name} autoComplete="new-password" placeholder="At least 8 characters"
+                    minLength={8} required value={formData[name]} onChange={handleChange} />
+                </div>
+              </div>)}
+            </>}
+            {error && <div role="alert" className="error-message">{error}</div>}
+            <button type="submit" className="login-btn" disabled={loading}>
+              {loading ? 'Please wait...' : mode === 'forgot' ? 'Send verification code' : 'Reset password'}
+            </button>
+            {mode === 'reset' && <p className="auth-mode-prompt"><button type="button" disabled={loading}
+              className="auth-mode-toggle" onClick={() => changeMode('forgot')}>Change email or resend after 60 seconds</button></p>}
+            <p className="auth-mode-prompt"><button type="button" disabled={loading} className="auth-mode-toggle"
+              onClick={() => changeMode('login')}>Back to login</button></p>
+          </form> : <>
           {location.state?.message && <div className="success-message login-status-message" role="status">{location.state.message}</div>}
           <form onSubmit={handleSubmit}>
             <div className="form-group">
@@ -141,6 +203,9 @@ const Login = () => {
                 </div>
               </div>
             )}
+            {mode === 'login' && <div style={{ textAlign: 'right', marginBottom: 14 }}>
+              <button type="button" disabled={loading} className="auth-mode-toggle" onClick={() => changeMode('forgot')}>Forgot password?</button>
+            </div>}
             <button type="submit" className="login-btn" disabled={loading}>
               {loading ? (mode === 'login' ? 'Logging in...' : 'Creating account...') : mode === 'login' ? 'Login' : 'Create Account'}
             </button>
@@ -148,10 +213,11 @@ const Login = () => {
           </form>
           <p className="auth-mode-prompt">
             {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}
-            <button type="button" className="auth-mode-toggle" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>
+            <button type="button" disabled={loading} className="auth-mode-toggle" onClick={() => changeMode(mode === 'login' ? 'register' : 'login')}>
               {mode === 'login' ? 'Sign up' : 'Back to login'}
             </button>
           </p>
+          </>}
         </div>
       </div>
     </div>
