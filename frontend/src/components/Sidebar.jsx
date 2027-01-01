@@ -25,7 +25,7 @@ const Sidebar = ({ role }) => {
       { name: 'Centres', path: '/centres' },
       { name: 'Statistics', path: '/statistics' },
       { name: 'Reports', path: '/reports' },
-      { name: 'GIS Map', path: '/map' },
+      { name: 'Centre Map', path: '/map' },
       { name: 'Alerts', path: '/alerts' },
     ],
     parent: [

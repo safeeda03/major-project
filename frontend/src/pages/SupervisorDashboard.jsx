@@ -1,4 +1,6 @@
+import { counts, RiskCount } from '../components/CentreRisk';
 import React, { useEffect, useState } from 'react';
+import GrowthForecastDemo from '../components/GrowthForecastDemo';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
@@ -88,7 +90,8 @@ const SupervisorDashboard = () => {
               <table className="performance-table">
                 <thead>
                   <tr>
-                    <th>Centre Name</th>
+                    <th>Centre name</th>
+                    <th>Children at high or critical risk</th>
                     <th>Beneficiaries</th>
                     <th>Attendance %</th>
                     <th>Health Risks</th>
@@ -98,11 +101,12 @@ const SupervisorDashboard = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {centreStatsLoading && <tr><td colSpan="7">Loading centre statistics…</td></tr>}
-                  {centreStatsError && <tr><td colSpan="7">{centreStatsError}</td></tr>}
+                  {centreStatsLoading && <tr><td colSpan="8">Loading centre statistics…</td></tr>}
+                  {centreStatsError && <tr><td colSpan="8">{centreStatsError}</td></tr>}
                   {!centreStatsLoading && !centreStatsError && centreStats.map((centre) => (
                     <tr key={centre.centre_id}>
-                      <td>{centre.centreName}</td>
+                      <td>{centre.centreName}<br /><Link className="centre-map-link" to={'/map?centre=' + encodeURIComponent(centre.centre_id)}>View map</Link></td>
+                      <td><RiskCount row={counts(aiSummary, centre.centre_id)} /></td>
                       <td>{centre.beneficiaries}</td>
                       <td>{centre.attendanceRate === null ? 'No records' : `${centre.attendanceRate}%`}</td>
                       <td>{centre.healthRisk}</td>
@@ -111,7 +115,7 @@ const SupervisorDashboard = () => {
                       <td>{centre.pendingVaccinations}</td>
                     </tr>
                   ))}
-                  {!centreStatsLoading && !centreStatsError && centreStats.length === 0 && <tr><td colSpan="7">No centre statistics are available.</td></tr>}
+                  {!centreStatsLoading && !centreStatsError && centreStats.length === 0 && <tr><td colSpan="8">No centre statistics are available.</td></tr>}
                 </tbody>
               </table>
               </div>
@@ -133,6 +137,7 @@ const SupervisorDashboard = () => {
               </ul>
             </div>
           </div>
+          <GrowthForecastDemo />
         </main>
       </div>
     </div>

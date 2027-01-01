@@ -1,3 +1,4 @@
+import { overall } from '../components/GrowthResult';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
@@ -122,12 +123,12 @@ const WorkerDashboard = () => {
               <h3>Health Alerts (WHO Growth)</h3>
               <ul className="task-list">
                 {healthAlerts.length ? healthAlerts.map((record) => (
-                  <li key={record._id}><ChildLink id={record.beneficiary_id} /> — {record.who_classification || record.health_status}</li>
+                  <li key={record._id}><ChildLink id={record.beneficiary_id} /> — {overall(record)}</li>
                 )) : <li>No health alerts in current records.</li>}
               </ul>
             </div>
             <div className="section">
-              <h3>Rule-based Malnutrition &amp; Health-Risk Priority</h3>
+              <h3>Who needs follow-up?</h3>
               {data.aiSummary ? (
                 <>
                   <p>
@@ -139,12 +140,18 @@ const WorkerDashboard = () => {
                   <ul className="task-list">
                     {data.aiSummary.flaggedBeneficiaries.length ? data.aiSummary.flaggedBeneficiaries.slice(0, 6).map((item) => (
                       <li key={item.beneficiary_id}>
-                        <ChildLink id={item.beneficiary_id} /> — <strong>{item.riskLevel.toUpperCase()}</strong> ({item.riskScore}/100)
+                        <ChildLink id={item.beneficiary_id} /> — <strong>{item.riskLevel.toUpperCase()}</strong> {item.factors?.[0]}
                       </li>
-                    )) : <li>No beneficiaries currently flagged by rule-based screening.</li>}
+                    )) : <li>No high, critical or moderate results recorded.</li>}
                   </ul>
+                  {!!data.aiSummary.pendingGrowth?.length && <details>
+                    <summary>Children who need a growth check ({data.aiSummary.pendingGrowth.length})</summary>
+                    <ul className="task-list">{data.aiSummary.pendingGrowth.map(item =>
+                      <li key={item.beneficiary_id}><ChildLink id={item.beneficiary_id} /> {item.reason}</li>
+                    )}</ul>
+                  </details>}
                 </>
-              ) : <p>Rule-based screening summary will appear once records are saved.</p>}
+              ) : <p>Health summary unavailable. Try again later.</p>}
             </div>
           </div>
           

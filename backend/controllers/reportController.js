@@ -151,7 +151,7 @@ exports.getCentreStatistics = async (req, res) => {
       }).length;
       const nutritionRisk = centreBeneficiaries.filter((beneficiary) => {
         const record = latestNutrition.get(beneficiary.beneficiary_id);
-        return record && ['underweight', 'stunted', 'wasted'].includes(record.nutrition_status);
+        return record && ['underweight', 'stunted', 'wasted', 'thin'].includes(record.nutrition_status);
       }).length;
       const maternalRisk = centreBeneficiaries.filter((beneficiary) => {
         const record = latestMaternal.get(beneficiary.beneficiary_id);
@@ -218,7 +218,7 @@ exports.getAlerts = async (req, res) => {
     // Use only each child's latest nutrition assessment.
     const latestNutritionRecords = latestRecordsByBeneficiary(await NutritionRecord.find(scope));
     const nutritionRisks = latestNutritionRecords.filter((record) => (
-      ['underweight', 'stunted', 'wasted'].includes(record.nutrition_status)
+      ['underweight', 'stunted', 'wasted', 'thin'].includes(record.nutrition_status)
     ));
     if (nutritionRisks.length > 0) {
       alerts.push({
@@ -284,7 +284,7 @@ exports.getAlertDetails = async (req, res) => {
     } else if (type === 'nutrition') {
       const latestRecords = latestRecordsByBeneficiary(await NutritionRecord.find(scope));
       records = latestRecords
-        .filter((record) => ['underweight', 'stunted', 'wasted'].includes(record.nutrition_status))
+        .filter((record) => ['underweight', 'stunted', 'wasted', 'thin'].includes(record.nutrition_status))
         .map((record) => ({ beneficiary_id: record.beneficiary_id, status: record.nutrition_status, date: record.date }));
       title = 'Nutrition Risk';
     } else if (type === 'vaccination') {

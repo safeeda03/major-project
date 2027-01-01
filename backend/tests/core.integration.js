@@ -50,15 +50,31 @@ test('worker demo from login to child and maternal assessments', async t => {
   await request(path, { ...child, name: 'Updated Child' }, 'PUT');
   assert.equal((await request(path)).name, 'Updated Child');
   const beneficiary_id = beneficiary.beneficiary_id;
+  const pending = await request('ai/summary');
+  assert.equal(pending.centreRisks.find(c => c.centre_id === 'TEST01').pending, 1);
+  assert.ok(pending.pendingGrowth.some(item => item.beneficiary_id === beneficiary_id));
+  const preview = await request('ai/assess', { beneficiary_id, date, height: 87, weight: 12 });
+  const before = (await request('nutrition', { beneficiary_id, nutrition_status: 'normal', meals: 'Breakfast' })).nutritionRecord;
+  assert.equal(before.nutrition_status, 'unassessed');
+  assert.ok(before.guidance.length);
+  await request('health', { beneficiary_id, date, height: 87, weight: 100 }, 'POST', 400);
   await request('health', { beneficiary_id, date, height: 87, weight: 12 });
-  await request('nutrition', { beneficiary_id, nutrition_status: 'normal', meals: 'Rice' });
+  const meal = (await request('nutrition', { beneficiary_id, nutrition_status: 'wasted', meals: 'Rice' })).nutritionRecord;
+  assert.equal(meal.nutrition_status, 'normal');
+  assert.ok(meal.source_health_id && meal.guidance.length);
+  assert.equal(meal.assessment_date.slice(0,10), date.slice(0,10));
   await request('vaccination', { beneficiary_id, date, vaccine: 'Demo dose' });
   const doses = await request('vaccination/beneficiary/' + beneficiary_id);
   assert.equal(doses[0].vaccine, 'Demo dose');
   await request('attendance', { beneficiary_id, date, status: 'present' });
   const assessment = await request('ai/risk/' + beneficiary_id);
   assert.ok(assessment.riskLevel);
-  for (const key of ['waz', 'haz', 'baz']) assert.ok(Number.isFinite(assessment.growth.z_scores[key]));
+  assert.equal(assessment.riskScore, preview.riskScore);
+  assert.deepEqual((await request('ai/summary')).centreRisks, [
+    { centre_id: 'TEST01', children: 1, high: 0, moderate: 0, pending: 0, growthConcerns: 0 },
+  ]);
+  assert.ok(!(await request('ai/summary')).pendingGrowth.some(item => item.beneficiary_id === beneficiary_id));
+  for (const key of ['waz', 'haz', 'baz', 'whz']) assert.ok(Number.isFinite(assessment.growth.z_scores[key]));
   assert.equal(assessment.latestNutritionStatus, 'normal');
   assert.equal(assessment.attendanceRate, 100);
   const mother = (await request('beneficiaries', {
@@ -181,6 +197,13 @@ test('worker demo from login to child and maternal assessments', async t => {
     token = workerToken;
     assert.equal((await request('auth/applications')).find(p => p.user_id === row.user_id).address, 'Test address');
   });
+  await request('ai/growth-demo', undefined, 'GET', 403);
+  await User.create({ user_id: 'SUP', name: 'Demo Supervisor', phone: '9000000003', password: worker.password, role: 'supervisor' });
+  token = (await request('auth/login', { identifier: '9000000003', password })).token;
+  const demo = await request('ai/growth-demo');
+  assert.deepEqual(demo.examples.map(item => item.flagged), [true, false]);
+  assert.equal(demo.metrics.tp + demo.metrics.fn, demo.counts.test.cases);
+  assert.equal(demo.weights, undefined);
   await User.create({ user_id: 'PARENT', name: 'Demo Parent', phone: '9000000002', password: worker.password, role: 'parent', beneficiaryId: beneficiary_id });
   token = (await request('auth/login', { identifier: '9000000002', password })).token;
   assert.equal((await request('beneficiaries/parent/me'))[0].beneficiary_id, beneficiary_id);

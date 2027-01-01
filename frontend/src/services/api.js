@@ -120,6 +120,7 @@ export const aiAPI = {
   assess: (data) => request('/ai/assess', { method: 'POST', body: JSON.stringify(data) }),
   getRisk: (beneficiaryId) => request(`/ai/risk/${beneficiaryId}`),
   getSummary: () => request('/ai/summary'),
+  growthDemo: () => request('/ai/growth-demo'),
 };
 
 // OCR uses this API to turn extracted text into a worker-reviewed report.
@@ -232,6 +233,9 @@ export const chatbotAPI = {
 
 // GIS API
 export const gisAPI = {
+  locate: (name, address, signal) => request('/gis/locate', {
+    method: 'POST', body: JSON.stringify({ name, address }), signal,
+  }),
   getCentres: () => request('/gis/centres'),
   createCentre: (data) => request('/gis/centres', { method: 'POST', body: JSON.stringify(data) }),
   updateCentre: (id, data) => request(`/gis/centres/${id}`, { method: 'PUT', body: JSON.stringify(data) }),

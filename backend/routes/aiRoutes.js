@@ -15,6 +15,9 @@ router.get('/dashboard', async (req, res) => {
 
 router.post('/assess', requireRoles('worker', 'supervisor'), assessMeasurement);
 router.get('/summary', requireRoles('worker', 'supervisor'), getRiskSummary);
+router.get('/growth-demo', requireRoles('supervisor'), (req, res) => {
+  res.json(require('../services/growthForecast').forecastDemo());
+});
 router.get('/risk/:beneficiaryId', getBeneficiaryRisk);
 
 module.exports = router;

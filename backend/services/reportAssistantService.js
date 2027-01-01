@@ -181,7 +181,6 @@ class ReportAssistantService {
     const missing = [];
     if (['health', 'health_screening', 'nutrition', 'vaccination'].includes(type) && !fields.beneficiary_id) missing.push('beneficiary or child name');
     if (type === 'health' && (!fields.weight || !fields.height)) missing.push(...[!fields.weight ? 'weight' : '', !fields.height ? 'height' : ''].filter(Boolean));
-    if (type === 'nutrition' && !fields.nutrition_status) missing.push('nutrition status');
     if (type === 'vaccination' && !fields.vaccine) missing.push('vaccine name');
     if (type === 'attendance' && !fields.attendance?.length) missing.push('individual child attendance statuses or a daily attendance list');
     const languageMalayalam = language === 'ml-IN' || isMalayalam(message);
@@ -263,6 +262,7 @@ class ReportAssistantService {
         beneficiary_type: scopedBeneficiary?.beneficiary_type || 'child',
         referenceDate: fields.date,
       });
+      if (growth.requires_review) throw new Error(growth.warnings.join(' '));
       return HealthRecord.findOneAndUpdate(
         { beneficiary_id: fields.beneficiary_id, date: fields.date },
         {
@@ -281,7 +281,7 @@ class ReportAssistantService {
         { upsert: true, new: true, runValidators: true }
       );
     }
-    if (draft.reportType === 'nutrition') return NutritionRecord.create({ beneficiary_id: fields.beneficiary_id, nutrition_status: fields.nutrition_status, meals: fields.details, recommendations: fields.recommendations, date: fields.date });
+    if (draft.reportType === 'nutrition') return NutritionRecord.create({ beneficiary_id: fields.beneficiary_id, meals: fields.details, recommendations: fields.recommendations, date: fields.date });
     if (draft.reportType === 'vaccination') return Vaccination.create({ beneficiary_id: fields.beneficiary_id, vaccine: fields.vaccine, date: fields.date, completed: true });
     if (draft.reportType === 'health_screening') return ActivityRecord.create({ activity_type: 'event', centre_id: user.centreId, beneficiary_id: fields.beneficiary_id, date: fields.date, event_type: 'health_screening', details: fields.details, created_by: user.user_id });
     if (draft.reportType === 'attendance') {

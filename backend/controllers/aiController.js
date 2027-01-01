@@ -59,7 +59,21 @@ exports.getRiskSummary = async (req, res) => {
     const summary = await AIService.getRiskSummary(ids);
     // Keep summary response compact by omitting full assessments array.
     const { assessments, ...compact } = summary;
-    res.json(compact);
+    // Count each child once, before the dashboard's list of alerts is truncated.
+    const groups = new Map();
+    for (const item of assessments) {
+      if (item.beneficiary_type !== 'child' || !item.anganwadi_id) continue;
+      const row = groups.get(item.anganwadi_id) || {
+        centre_id: item.anganwadi_id, children: 0, high: 0, moderate: 0, pending: 0, growthConcerns: 0,
+      };
+      row.children++;
+      if (['critical', 'high'].includes(item.riskLevel)) row.high++;
+      if (item.riskLevel === 'moderate') row.moderate++;
+      if (item.riskLevel === 'unassessed') row.pending++;
+      else if (item.growth?.growth_flags?.length) row.growthConcerns++;
+      groups.set(item.anganwadi_id, row);
+    }
+    res.json({ ...compact, centreRisks: [...groups.values()] });
   } catch (error) {
     res.status(500).json({ message: 'Could not compute AI risk summary.', error: error.message });
   }

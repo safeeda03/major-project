@@ -62,7 +62,9 @@ async function refreshGrowth(records) {
     const row = record.toObject();
     try {
       const { assessment, ...values } = await calculateHealthAssessment(row.height, row.weight, lookup.get(row.beneficiary_id), row.date, row.position);
-      return { ...row, ...values, resolved_position: assessment.position };
+      return { ...row, ...values, resolved_position: assessment.position, age_days: assessment.age_days,
+        classifications: assessment.classifications, requires_review: assessment.requires_review,
+        warnings: assessment.warnings, recommendations: assessment.recommendations };
     } catch (error) {
       if (error.statusCode !== 400) throw error;
       return { ...row, z_scores: {}, growth_flags: [], standard_used: 'unavailable', health_status: 'unassessed',
@@ -117,6 +119,7 @@ exports.createHealthRecord = async (req, res) => {
     const beneficiary = await Beneficiary.findOne({ beneficiary_id }).lean();
     const { assessment, ...computed } = await calculateHealthAssessment(height, weight, beneficiary, start, req.body.position);
 
+    if (assessment.requires_review) return res.status(400).json({ message: assessment.warnings.join(' ') });
     const matchingRecords = await HealthRecord.find({
       beneficiary_id,
       date: { $gte: start, $lt: end }
@@ -175,6 +178,7 @@ exports.updateHealthRecord = async (req, res) => {
 
     const beneficiary = await Beneficiary.findOne({ beneficiary_id: targetBeneficiaryId }).lean();
     const { assessment, ...computed } = await calculateHealthAssessment(effectiveHeight, effectiveWeight, beneficiary, effectiveDate, req.body.position ?? current.position);
+    if (assessment.requires_review) return res.status(400).json({ message: assessment.warnings.join(' ') });
 
     const healthRecord = await HealthRecord.findByIdAndUpdate(
       req.params.id,

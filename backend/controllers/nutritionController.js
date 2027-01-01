@@ -28,13 +28,13 @@ exports.getNutritionRecordById = async (req, res) => {
 // Create new nutrition record
 exports.createNutritionRecord = async (req, res) => {
   try {
-    const { beneficiary_id, nutrition_status, meals, recommendations } = req.body;
+    const { beneficiary_id, meals, recommendations } = req.body;
     const ids = await getScopedBeneficiaryIds(req.user);
     if (!req.user.centreId || !ids.includes(beneficiary_id)) return res.status(403).json({ message: 'This child does not belong to your centre.' });
 
     const nutritionRecord = new NutritionRecord({
       beneficiary_id,
-      nutrition_status,
+      date: new Date(require('../services/recordValidation').today()),
       meals,
       recommendations
     });
@@ -53,7 +53,7 @@ exports.createNutritionRecord = async (req, res) => {
 // Update nutrition record
 exports.updateNutritionRecord = async (req, res) => {
   try {
-    const { beneficiary_id, nutrition_status, meals, recommendations } = req.body;
+    const { beneficiary_id, meals, recommendations } = req.body;
 
     const current = await NutritionRecord.findById(req.params.id);
     const ids = await getScopedBeneficiaryIds(req.user);
@@ -61,21 +61,10 @@ exports.updateNutritionRecord = async (req, res) => {
     if (req.user.role !== 'supervisor' && !ids.includes(current.beneficiary_id)) return res.status(403).json({ message: 'This record is outside your access.' });
     const targetBeneficiaryId = beneficiary_id || current.beneficiary_id;
     if (req.user.role === 'worker' && !ids.includes(targetBeneficiaryId)) return res.status(403).json({ message: 'This child does not belong to your centre.' });
-    const nutritionRecord = await NutritionRecord.findByIdAndUpdate(
-      req.params.id,
-      {
-        beneficiary_id: targetBeneficiaryId,
-        ...(nutrition_status !== undefined ? { nutrition_status } : {}),
-        ...(meals !== undefined ? { meals } : {}),
-        ...(recommendations !== undefined ? { recommendations } : {}),
-      },
-      { new: true, runValidators: true }
-    );
-
-    if (!nutritionRecord) {
-      return res.status(404).json({ message: 'Nutrition record not found' });
-    }
-
+    current.beneficiary_id = targetBeneficiaryId;
+    if (meals !== undefined) current.meals = meals;
+    if (recommendations !== undefined) current.recommendations = recommendations;
+    const nutritionRecord = await current.save();
     res.json({
       message: 'Nutrition record updated successfully',
       nutritionRecord
