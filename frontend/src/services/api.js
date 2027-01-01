@@ -19,6 +19,16 @@ const request = async (path, options = {}) => {
 
 // Auth API
 export const authAPI = {
+  care: () => request('/auth/profile/dashboard'),
+  followUp: topic => request('/auth/profile/follow-up', { method: 'POST', body: JSON.stringify({ topic }) }),
+  review: row => request('/auth/applications/' + encodeURIComponent(row.user_id) + '/review', { method: 'PATCH', body: JSON.stringify({ requestedAt: row.followUp.requestedAt }) }),
+  markRead: id => request('/auth/notifications/' + id + '/read', { method: 'PATCH' }),
+  notify: data => request('/auth/notifications', { method: 'POST', body: JSON.stringify(data) }),
+  visits: (id, data) => request('/auth/applications/' + encodeURIComponent(id) + '/visits', data ? { method: 'POST', body: JSON.stringify(data) } : {}),
+  applications: () => request('/auth/applications'),
+  approve: id => request('/auth/applications/' + encodeURIComponent(id) + '/approve', { method: 'PATCH' }),
+  profile: () => request('/auth/profile'),
+  saveProfile: data => request('/auth/profile', { method: 'PUT', body: JSON.stringify(data) }),
   forgotPassword: email => request('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
   resetPassword: data => request('/auth/reset-password', { method: 'POST', body: JSON.stringify(data) }),
   login: (credentials) => request('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),

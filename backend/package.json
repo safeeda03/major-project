@@ -7,7 +7,7 @@
     "db:check": "node scripts/checkDatabase.js",
     "demo": "node scripts/evaluation.js",
     "start": "node server.js",
-    "dev": "nodemon server.js",
+    "dev": "node scripts/dev.js",
     "seed": "node seed.js",
     "migrate:auth": "node migrate-auth.js",
     "test:core": "node --test tests/core.integration.js",

@@ -162,6 +162,10 @@ const LoginScreen = ({ navigation }) => {
             ))}
           </View>
 
+          <TouchableOpacity onPress={() => setRole('other_beneficiary')}
+            style={[styles.roleButton, { marginTop: 8, flex: 0 }, role === 'other_beneficiary' && styles.roleButtonActive]}>
+            <Text style={[styles.roleText, role === 'other_beneficiary' && styles.roleTextActive]}>Other Beneficiary</Text>
+          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.loginButton, loading && styles.loginButtonDisabled]}
             onPress={handleLogin}
@@ -174,6 +178,9 @@ const LoginScreen = ({ navigation }) => {
 
           <TouchableOpacity style={styles.forgotPassword} disabled={loading} onPress={() => changeMode('forgot')}>
             <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.forgotPassword} disabled={loading} onPress={() => navigation.navigate('Other Beneficiary registration')}>
+            <Text style={styles.forgotPasswordText}>Register as Other Beneficiary</Text>
           </TouchableOpacity>
           </>}
         </View>

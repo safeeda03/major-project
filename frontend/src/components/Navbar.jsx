@@ -14,6 +14,7 @@ const Navbar = () => {
   };
 
   const getDashboardPath = () => {
+    if (hasRole('other_beneficiary')) return '/my-profile';
     if (hasRole('supervisor')) return '/supervisor-dashboard';
     if (hasRole('parent')) return '/parent-dashboard';
     return '/worker-dashboard';
@@ -30,7 +31,7 @@ const Navbar = () => {
         {hasRole(['worker', 'supervisor']) && <a href="/reports">Reports</a>}
         {hasRole(['worker', 'parent']) && <a href="/chatbot">Chatbot</a>}
         {hasRole('supervisor') && <a href="/map">GIS Map</a>}
-        <span className="user-info">Welcome, {user?.name || 'User'}</span>
+        <span className="user-info">{hasRole('other_beneficiary') ? 'Other Beneficiary' : 'Welcome, ' + (user?.name || 'User')}</span>
         <button onClick={handleLogout} className="logout-btn">Logout</button>
       </div>}
     </nav>

@@ -3,6 +3,16 @@
 ## Overview
 PoshanAI is a native Android app for Anganwadi centres, workers, supervisors, and parents. It provides phone-first tools for tracking child health, nutrition, vaccination, and attendance, with AI-powered insights and centre mapping. The `frontend/` folder is an optional browser dashboard; the primary user-facing product is in `mobile/`.
 
+## Other Beneficiary dashboard
+
+Register with a Centre ID and category. The centre worker reviews applications under **Worker Dashboard → Other Beneficiaries**. Once approved, sign in and save your name, phone, date of birth, address and category. The dashboard opens after saving and on later logins. Use **Edit profile** to update details. Emergency contacts, health details and support needs are optional and visible to the centre worker.
+
+Workers can open **Profile details**, send a private notification with **Message person**, or use **Message category** for all approved people in that category at their centre. Group messages should never contain personal details. Delivery uses the membership at send time. In-app notifications refresh every 30 seconds while the dashboard is open. There is no background push service.
+
+Use **Track health** to record a dated checkup, measurements, notes and the next visit. Both the worker and the beneficiary see the history, including notes. These records are separate from child records and maternal screening tools.
+
+The beneficiary dashboard highlights the latest checkup's follow-up date, shows changes between the two most recent readings of each measurement, and lets users filter notifications. The centre contact is available when configured. Beneficiaries can send one pending support request at a time. Workers can refresh **Other Beneficiaries**, review the request and use **Message person** to respond. Reviewing a request does not schedule a visit. The dashboard displays the latest request status.
+
 ## Email password recovery
 
 Web and Android users can select **Forgot password?** and enter their registered email. Accounts with only a phone number cannot use this flow. Codes expire after 10 minutes, allow five verification attempts and can be reissued after 60 seconds. A successful password change ends prior sessions.

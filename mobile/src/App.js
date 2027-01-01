@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 
 import LoginScreen from './screens/LoginScreen';
 import WorkerDashboard from './screens/WorkerDashboard';
+import { PersonalProfile, Applications, Apply } from './screens/OtherBeneficiary';
 import SupervisorDashboard from './screens/SupervisorDashboard';
 import ParentDashboard from './screens/ParentDashboard';
 import BeneficiaryScreen from './screens/BeneficiaryScreen';
@@ -76,8 +77,9 @@ function AppNavigator() {
   const HomeTabs = role === 'supervisor' ? SupervisorTabs : role === 'parent' ? ParentTabs : WorkerTabs;
   return <NavigationContainer>
     <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: '#165C55' }, headerTintColor: '#FFFFFF' }}>
-      {user ? <>
+      {role === 'other_beneficiary' ? <Stack.Screen name="My Anganwadi profile" component={PersonalProfile} /> : user ? <>
         <Stack.Screen name="Home" component={HomeTabs} options={{ headerShown: false }} />
+        {role === 'worker' && <Stack.Screen name="Other Beneficiaries" component={Applications} />}
         <Stack.Screen name="Beneficiary review" component={BeneficiaryReview} />
         <Stack.Screen name="Measurements" component={HealthScreen} />
         <Stack.Screen name="Nutrition" component={NutritionScreen} />
@@ -88,7 +90,10 @@ function AppNavigator() {
         <Stack.Screen name="OCR" component={OcrScreen} />
         <Stack.Screen name="Chatbot" component={ChatbotScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
-      </> : <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />}
+      </> : <>
+        <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Other Beneficiary registration" component={Apply} />
+      </>}
     </Stack.Navigator>
   </NavigationContainer>;
 }

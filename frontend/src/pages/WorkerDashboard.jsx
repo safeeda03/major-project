@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import { Applications } from './OtherBeneficiary';
 import Sidebar from '../components/Sidebar';
 import Cards, { StatCard } from '../components/Cards';
 import { LineChart, BarChart } from '../components/Charts';
@@ -89,6 +90,7 @@ const WorkerDashboard = () => {
         <Sidebar role="worker" />
         <main className="main-content">
           <h2>Worker Dashboard</h2>
+          <Applications />
           {loading && <p>Loading current database values...</p>}
           {error && <div className="error-message">{error}</div>}
           <div className="stats-grid">

@@ -46,6 +46,10 @@ const WorkerDashboard = ({ navigation }) => {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Worker Dashboard</Text>
         <Text style={styles.headerSubtitle}>Welcome back!</Text>
+        <TouchableOpacity accessibilityRole="button" style={{ backgroundColor: '#165C55', padding: 13, borderRadius: 10, marginTop: 12 }}
+          onPress={() => navigation.navigate('Other Beneficiaries')}>
+          <Text style={{ color: 'white', fontWeight: '600' }}>Other Beneficiaries · Review applications</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.statsContainer}>

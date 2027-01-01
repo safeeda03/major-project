@@ -27,6 +27,8 @@ assert.deepEqual(schedule({ dob: 'invalid' }, [], '2025-01-01'), []);
 let api, vite, browser;
 try {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 4000 });
+  await require('./models/AnganwadiCentre').create({ centre_id: 'C1', name: 'Test Centre',
+    worker_name: 'Worker', worker_phone: '9000000001', latitude: 1, longitude: 1 });
   await User.create([
     { user_id: 'W', role: 'worker', name: 'Worker', phone: '9000000001', password: hash, centreId: 'C1' },
     { user_id: 'S', role: 'supervisor', name: 'Supervisor', phone: '9000000003', password: hash },
@@ -81,7 +83,86 @@ try {
     await submit();
     await page.waitForURL('**/' + role + '-dashboard');
   }
+  await page.goto('/login');
+  await button('Sign up').click();
+  await field('role').selectOption('other_beneficiary');
+  await field('category').selectOption('Teenager');
+  for (const [key, value] of Object.entries({ name: 'Test applicant', phone: '9000000004', email: 'applicant@example.test',
+    centreId: 'C1', password, confirmPassword: password })) await field(key).fill(value);
+  await submit();
+  await page.getByText(/Application submitted/).waitFor();
+  await field('password').fill(password);
+  await submit();
+  await page.getByText(/awaiting approval/).waitFor();
   await login('9000000001', 'worker');
+  await page.locator('.centre-applications summary').click();
+  await button('Approve').click();
+  await text('Approved');
+  await button('Logout').click();
+  await page.waitForURL('**/login');
+  await field('identifier').fill('9000000004');
+  await field('password').fill(password);
+  await submit();
+  await page.waitForURL('**/my-profile');
+  await field('category').selectOption('Other');
+  await field('address').fill('Updated street');
+  await field('dateOfBirth').fill('2001-04-01');
+  await button('Save profile').click();
+  await text('Profile saved.');
+  await page.reload();
+  await text('My Anganwadi dashboard');
+  await field('topic').selectOption('Nutrition support');
+  await button('Send request').click();
+  await page.getByText(/Awaiting worker review/).waitFor();
+  await button('Edit profile').click();
+  await field('category').waitFor();
+  assert.equal(await field('category').inputValue(), 'Other');
+  await button('Logout').click();
+  await page.waitForURL('**/login');
+  await login('9000000001', 'worker');
+  await page.locator('.centre-applications summary').click();
+  await text('Approved');
+  await page.getByText('Profile details', { exact: true }).click();
+  await text('Updated street');
+  await button('Mark reviewed').click();
+  await page.getByText(/Nutrition support requested.*Reviewed/).waitFor();
+  for (const [action, message] of [['Message person', 'Personal reminder'], ['Message category · Other', 'Group reminder']]) {
+    await button(action).click();
+    await page.locator('textarea').fill(message);
+    await button('Send notification').click();
+    await text('Notification sent to 1.');
+    await button('Close').click();
+  }
+  await button('Track health').click();
+  await field('weight').fill('51');
+  await field('notes').fill('Test checkup');
+  await button('Save checkup').click();
+  await text('Checkup saved.');
+  await button('Logout').click();
+  await page.waitForURL('**/login');
+  await field('identifier').fill('9000000004');
+  await field('password').fill(password);
+  await submit();
+  await text('Notifications · 2 unread');
+  await page.getByText(/Reviewed by worker/).waitFor();
+  await text('51');
+  await page.getByRole('searchbox').fill('Personal');
+  assert.equal(await page.getByText('Group reminder').count(), 0);
+  await page.getByRole('searchbox').fill('');
+  await text('Personal reminder');
+  await text('Group reminder');
+  await text('Test checkup');
+  await button('Mark as read').first().click();
+  await text('Notifications · 1 unread');
+  await button('Unread only').click();
+  assert.equal(await button('Mark as read').count(), 1);
+  await page.setViewportSize({ width: 375, height: 810 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await button('Logout').click();
+  await page.waitForURL('**/login');
+  await login('9000000001', 'worker');
+  console.log('PASS registration, pending access, worker approval and beneficiary edits');
   await page.goto('/maternal');
   await field('beneficiary_id').selectOption('BEN003');
   await field('weight').fill('62');

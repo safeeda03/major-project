@@ -80,15 +80,28 @@ const voiceUpload = multer({
 });
 
 // MongoDB Connection
-mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/poshanai', {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-  serverSelectionTimeoutMS: 5000
-})
-.then(() => console.log('MongoDB connected successfully'))
-.catch(err => console.error('MongoDB connection error:', err));
+// Mongoose reconnects after an established connection drops. Retry initial failures too.
+async function connectDatabase() {
+  try {
+    await mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/poshanai', {
+      serverSelectionTimeoutMS: 5000
+    });
+    console.log('MongoDB connected successfully');
+  } catch (err) {
+    const server = err.reason?.servers?.values().next().value;
+    console.error('MongoDB unavailable:', server?.error?.cause?.code || err.code || err.name, 'Retrying in 10 seconds.');
+    setTimeout(connectDatabase, 10000).unref();
+  }
+}
+connectDatabase();
 
 // Routes
+app.use(['/api/auth/login', '/api/auth/register'], (req, res, next) => {
+  if (mongoose.connection.readyState === 1) return next();
+  res.set('Retry-After', '10').status(503).json({
+    message: 'The database is temporarily unavailable. The server is reconnecting. Please try again shortly.'
+  });
+});
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/beneficiaries', require('./routes/beneficiaryRoutes'));
 app.use('/api/health', require('./routes/healthRoutes'));
@@ -493,7 +506,9 @@ app.get('/api/gis/clustering', async (req, res) => {
 
 // Health check endpoint
 app.get('/api/health-check', (req, res) => {
-  res.json({ status: 'OK', message: 'PoshanAI API is running' });
+  const ready = mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ status: ready ? 'OK' : 'Database unavailable',
+    message: 'PoshanAI API is running', databaseConnected: ready });
 });
 
 // Error handling middleware

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../services/api';
+import { Category } from './OtherBeneficiary';
 
 function PasswordInput({ name, ...props }) {
   const [visible, setVisible] = useState(false);
@@ -86,7 +87,16 @@ const Login = () => {
 
     let result;
     try {
-      if (mode === 'register') await authAPI.register(formData);
+      if (mode === 'register') {
+        const registration = await authAPI.register(formData);
+        if (registration.approvalStatus === 'pending') {
+          changeMode('login');
+          setFormData(prev => ({ ...prev, identifier: prev.email }));
+          setNotice(registration.message);
+          setLoading(false);
+          return;
+        }
+      }
       result = await login(mode === 'login'
         ? { identifier: formData.identifier, password: formData.password }
         : { identifier: formData.email, password: formData.password });
@@ -97,6 +107,7 @@ const Login = () => {
     if (result.success) {
       // Redirect based on role
       const roleDashboard = {
+        other_beneficiary: '/my-profile',
         worker: '/worker-dashboard',
         supervisor: '/supervisor-dashboard',
         parent: '/parent-dashboard'
@@ -151,7 +162,12 @@ const Login = () => {
           <form onSubmit={handleSubmit}>
             <div className="form-group">
               {mode === 'register' && <>
-                <div className="form-group"><label>Account type</label><select name="role" value={formData.role} onChange={handleChange}><option value="supervisor">Supervisor</option><option value="worker">Anganwadi Worker</option><option value="parent">Parent</option></select></div>
+                <div className="form-group"><label htmlFor="role">Account type</label><select id="role" name="role" value={formData.role} onChange={handleChange}><option value="supervisor">Supervisor</option><option value="worker">Anganwadi Worker</option><option value="parent">Parent</option><option value="other_beneficiary">Other Beneficiary</option></select></div>
+                {formData.role === 'other_beneficiary' && <>
+                  <p>Your Anganwadi worker must approve your application before you can sign in.</p>
+                  <div className="form-group"><label htmlFor="centreId">Centre ID</label><input id="centreId" name="centreId" placeholder="Ask your Anganwadi worker" value={formData.centreId} onChange={handleChange} required /></div>
+                  <Category value={formData.category} onChange={handleChange} />
+                </>}
                 <div className="form-group"><label>Full Name</label><input name="name" value={formData.name} onChange={handleChange} autoComplete="name" required /></div>
                 <div className="form-group"><label>Email</label><input type="email" name="email" value={formData.email} onChange={handleChange} autoComplete="email" required /></div>
                 <div className="form-group"><label>Phone Number</label><input type="tel" name="phone" value={formData.phone} onChange={handleChange} autoComplete="tel" required /></div>

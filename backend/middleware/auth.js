@@ -2,7 +2,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Beneficiary = require('../models/Beneficiary');
 
-exports.authenticate = async (req, res, next) => {
+const authenticateSession = async (req, res, next) => {
   try {
     const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!token) return res.status(401).json({ message: 'Please log in to continue.' });
@@ -12,12 +12,22 @@ exports.authenticate = async (req, res, next) => {
     if ((payload.version ?? 0) !== (user.sessionVersion ?? 0)) {
       return res.status(401).json({ message: 'Password changed. Please log in again.' });
     }
+    if (user.role === 'other_beneficiary' && user.approvalStatus !== 'approved') {
+      return res.status(403).json({ message: 'Worker approval required.' });
+    }
     req.user = user;
     next();
   } catch {
     return res.status(401).json({ message: 'Your session is invalid or has expired. Please log in again.' });
   }
 };
+
+// Existing record APIs assume child, worker or supervisor access.
+exports.authenticate = (req, res, next) => authenticateSession(req, res, () => {
+  if (req.user.role === 'other_beneficiary') return res.status(403).json({ message: 'Use your personal portal.' });
+  next();
+});
+exports.authenticateProfile = authenticateSession;
 
 exports.requireRoles = (...roles) => (req, res, next) => {
   if (!req.user || !roles.includes(req.user.role)) return res.status(403).json({ message: 'You are not allowed to perform this action.' });

@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const Beneficiary = require('../models/Beneficiary');
 const AnganwadiCentre = require('../models/AnganwadiCentre');
 
-const ALLOWED_ROLES = ['worker', 'supervisor', 'parent'];
+const ALLOWED_ROLES = ['worker', 'supervisor', 'parent', 'other_beneficiary'];
 
 // Login controller
 exports.login = async (req, res) => {
@@ -28,6 +28,10 @@ exports.login = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(401).json({ message: 'Invalid credentials' });
+    }
+
+    if (user.role === 'other_beneficiary' && user.approvalStatus !== 'approved') {
+      return res.status(403).json({ message: 'Your application is awaiting approval from your Anganwadi worker.' });
     }
 
     // Generate JWT token
@@ -77,7 +81,7 @@ exports.register = async (req, res) => {
     const beneficiaryId = String(req.body.beneficiaryId || '').trim().toUpperCase();
 
     if (!ALLOWED_ROLES.includes(role)) {
-      return res.status(400).json({ message: 'Role must be worker, supervisor, or parent' });
+      return res.status(400).json({ message: 'Select a valid account type.' });
     }
 
     if (!String(name || '').trim() || !normalizedEmail || !/^\S+@\S+\.\S+$/.test(normalizedEmail) || !/^\+?[0-9]{7,15}$/.test(normalizedPhone)) {
@@ -88,7 +92,15 @@ exports.register = async (req, res) => {
 
     let centre = null;
     let beneficiary = null;
-    if (role === 'worker') {
+    if (role === 'other_beneficiary') {
+      if (!centreId || !await AnganwadiCentre.exists({ centre_id: centreId })) {
+        return res.status(400).json({ message: 'Ask your Anganwadi worker for a valid Centre ID.' });
+      }
+      if (typeof name !== 'string' || name.trim().length > 100 ||
+          !User.schema.path('category').enumValues.includes(req.body.category)) {
+        return res.status(400).json({ message: 'Enter a name up to 100 characters and select a category.' });
+      }
+    } else if (role === 'worker') {
       if (!centreId) return res.status(400).json({ message: 'Centre ID is required.' });
       centre = await AnganwadiCentre.findOne({ centre_id: centreId });
       if (!centre) return res.status(400).json({ message: 'Invalid Centre ID. Please enter the Centre ID provided by your Supervisor.' });
@@ -120,10 +132,15 @@ exports.register = async (req, res) => {
       password: hashedPassword,
       role,
       ...(role === 'worker' ? { workerId, centreId } : {}),
+      ...(role === 'other_beneficiary' ? { centreId, category: req.body.category, approvalStatus: 'pending' } : {}),
       ...(role === 'parent' ? { beneficiaryId } : {})
     });
 
     await user.save();
+    if (role === 'other_beneficiary') {
+      return res.status(201).json({ approvalStatus: 'pending',
+        message: 'Application submitted. Sign in after your Anganwadi worker approves it.' });
+    }
     if (beneficiary) {
       beneficiary.parent_id = user.user_id;
       await beneficiary.save();

@@ -35,6 +35,20 @@ export const API = {
   linkedChildren: async () => (await api.get('/beneficiaries/parent/me')).data,
   // Auth
   auth: {
+    care: async () => (await api.get('/auth/profile/dashboard')).data,
+    followUp: async topic => (await api.post('/auth/profile/follow-up', { topic })).data,
+    review: async row => (await api.patch('/auth/applications/' + encodeURIComponent(row.user_id) + '/review', { requestedAt: row.followUp.requestedAt })).data,
+    markRead: async id => (await api.patch('/auth/notifications/' + id + '/read')).data,
+    notify: async data => (await api.post('/auth/notifications', data)).data,
+    visits: async (id, data) => {
+      const path = '/auth/applications/' + encodeURIComponent(id) + '/visits';
+      return (await (data ? api.post(path, data) : api.get(path))).data;
+    },
+    apply: async data => (await api.post('/auth/register', { ...data, role: 'other_beneficiary' })).data,
+    applications: async () => (await api.get('/auth/applications')).data,
+    approve: async id => (await api.patch('/auth/applications/' + encodeURIComponent(id) + '/approve')).data,
+    profile: async () => (await api.get('/auth/profile')).data,
+    saveProfile: async data => (await api.put('/auth/profile', data)).data,
     forgotPassword: async email => (await api.post('/auth/forgot-password', { email })).data,
     resetPassword: async data => (await api.post('/auth/reset-password', data)).data,
     login: async (credentials) => {

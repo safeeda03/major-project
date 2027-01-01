@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import Login from './pages/Login';
+import OtherBeneficiary from './pages/OtherBeneficiary';
 import WorkerDashboard from './pages/WorkerDashboard';
 import SupervisorDashboard from './pages/SupervisorDashboard';
 import ParentDashboard from './pages/ParentDashboard';
@@ -31,6 +32,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Login />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/my-profile" element={<ProtectedRoute allowedRoles={['other_beneficiary']}><OtherBeneficiary /></ProtectedRoute>} />
           <Route path="/worker-dashboard" element={
             <ProtectedRoute allowedRoles={['worker']}>
               <WorkerDashboard />
